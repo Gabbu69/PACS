@@ -116,8 +116,8 @@ export default function SettingsBackupPage() {
   return (
     <div className="page-stack settings-page">
       <PageHeader
-        eyebrow="Local administration · preservation"
-        title="Keep the desk private, portable, and recoverable."
+        eyebrow="Settings and backup"
+        title="Local storage and backups."
         introduction="Inspect the localhost boundary, label the corpus honestly, and create verified local backups of databases, source PDFs, and their manifest."
         actions={
           <button
@@ -184,7 +184,7 @@ export default function SettingsBackupPage() {
 
           <div className="settings-grid">
             <Panel
-              eyebrow="Desk preferences"
+              eyebrow="Application preferences"
               title="Corpus and resource limits"
               action={<DataMarker kind={data.settings.corpusKind ?? data.status.corpusKind ?? 'unknown'} compact />}
             >
@@ -287,7 +287,7 @@ export default function SettingsBackupPage() {
 
           <Panel
             className="backup-ledger-panel"
-            eyebrow="Preservation ledger"
+            eyebrow="Backup history"
             title="Verified local backups"
             action={
               <button

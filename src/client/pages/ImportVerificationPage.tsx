@@ -310,8 +310,8 @@ export default function ImportVerificationPage() {
   return (
     <div className="page-stack import-page">
       <PageHeader
-        eyebrow="Intake room · source preservation"
-        title="Copy first. Interpret carefully. Verify before use."
+        eyebrow="Import and verification"
+        title="Import and verify a thesis."
         introduction="PACS begins after digitization. It preserves a prepared PDF locally, records provenance, and keeps unreviewed text outside search and analytics."
       />
 
@@ -411,7 +411,7 @@ export default function ImportVerificationPage() {
         </Panel>
 
         <Panel
-          eyebrow="Curator's tray"
+          eyebrow="Review queue"
           title={`${queue.length} awaiting review`}
           className="review-queue-panel"
           action={<DataMarker kind={queueRemote.state === 'demo' ? 'synthetic' : 'real'} compact />}
@@ -447,7 +447,7 @@ export default function ImportVerificationPage() {
             </div>
           ) : (
             <EmptyState
-              title="The review tray is clear"
+              title="The review queue is clear"
               detail="Every imported record is either verified, archived, or waiting for a new source."
             />
           )}
@@ -456,7 +456,7 @@ export default function ImportVerificationPage() {
 
       {activeSelectedId ? (
         <Panel
-          eyebrow="Verification desk"
+          eyebrow="Verification"
           title={detail ? safeTitle(detail.title) : 'Opening record…'}
           className="verification-desk"
           action={detail ? <ReviewBadge state={detail.status} /> : null}

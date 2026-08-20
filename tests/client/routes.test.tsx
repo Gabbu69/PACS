@@ -70,15 +70,15 @@ afterEach(() => {
 
 describe('client route rendering', () => {
   it.each([
-    ['/', 'The archive remembers what research can continue.'],
-    ['/repository', 'Find the source, not just the title.'],
-    ['/import', 'Copy first. Interpret carefully. Verify before use.'],
+    ['/', 'Keep research connected to its evidence.'],
+    ['/repository', 'Search verified research.'],
+    ['/import', 'Import and verify a thesis.'],
     ['/theses/smoke-detail', 'Route smoke thesis'],
-    ['/related', 'Similarity opens a trail. Evidence decides where it leads.'],
-    ['/analytics', 'Patterns become useful when their lineage remains visible.'],
-    ['/pql', 'Write a research question the system can explain.'],
-    ['/settings', 'Keep the desk private, portable, and recoverable.'],
-    ['/route-that-does-not-exist', 'This desk drawer has no matching folio.'],
+    ['/related', 'Compare related studies.'],
+    ['/analytics', 'Read patterns with source context.'],
+    ['/pql', 'Query the archive with PQL.'],
+    ['/settings', 'Local storage and backups.'],
+    ['/route-that-does-not-exist', 'Page not found.'],
   ])('renders %s through App-owned BrowserRouter', async (route, heading) => {
     window.history.pushState({}, '', route);
     render(<App />);

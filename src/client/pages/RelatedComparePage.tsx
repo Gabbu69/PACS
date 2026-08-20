@@ -173,8 +173,8 @@ export default function RelatedComparePage() {
   return (
     <div className="page-stack related-page">
       <PageHeader
-        eyebrow="Related studies · explainable comparison"
-        title="Similarity opens a trail. Evidence decides where it leads."
+        eyebrow="Related studies"
+        title="Compare related studies."
         introduction="Review TF-IDF cosine rankings, inspect the terms that contributed to each score, and compare verified fields without turning similarity into an academic verdict."
         actions={
           <Link className="button button--quiet" to="/pql">
@@ -200,7 +200,7 @@ export default function RelatedComparePage() {
         <LoadingBlock label="Rebuilding the explainable research trail…" />
       ) : data?.source ? (
         <>
-          <Panel className="source-selector" eyebrow="Anchor record" title="Start from a verified folio">
+          <Panel className="source-selector" eyebrow="Anchor record" title="Start from verified research">
             <div className="source-selector__body">
               <label>
                 <span>Research record</span>
@@ -335,7 +335,7 @@ export default function RelatedComparePage() {
             id="comparison-desk"
             className="comparison-desk"
             eyebrow="Research comparison"
-            title="Place two folios side by side"
+            title="Place two studies side by side"
             action={<Scale aria-hidden="true" />}
           >
             <div className="comparison-picker">

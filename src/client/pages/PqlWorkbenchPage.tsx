@@ -121,8 +121,8 @@ export default function PqlWorkbenchPage() {
   return (
     <div className="page-stack pql-page">
       <PageHeader
-        eyebrow="PQL workbench · bounded query interpreter"
-        title="Write a research question the system can explain."
+        eyebrow="PQL workbench"
+        title="Query the archive with PQL."
         introduction="PQL turns a small, readable research query into tokens, a syntax tree, semantic checks, a whitelisted plan, and parameterized local execution."
         actions={
           <Link className="button button--quiet" to="/repository">
@@ -183,7 +183,7 @@ export default function PqlWorkbenchPage() {
       <div className="pql-workspace">
         <Panel
           className="query-editor-panel"
-          eyebrow="Input desk"
+          eyebrow="Query input"
           title="PQL editor"
           action={<span className="shortcut-note">Ctrl + Enter to run</span>}
         >
@@ -288,7 +288,7 @@ export default function PqlWorkbenchPage() {
       <Panel
         className="interpreter-output"
         eyebrow="Transparent execution"
-        title="Interpreter notebook"
+        title="Interpreter trace"
         action={
           result ? (
             <span className="execution-stamp">

@@ -151,8 +151,8 @@ export default function AnalyticsContinuityPage() {
   return (
     <div className="page-stack analytics-page">
       <PageHeader
-        eyebrow="Research data mart · continuity notebook"
-        title="Patterns become useful when their lineage remains visible."
+        eyebrow="Analytics and continuity"
+        title="Read patterns with source context."
         introduction="Read descriptive frequencies, co-occurrences, and year summaries from a separate ETL snapshot, then return to the source records behind each candidate continuity signal."
         actions={
           <button
@@ -233,7 +233,7 @@ export default function AnalyticsContinuityPage() {
           <div className="analytics-grid analytics-grid--main">
             <Panel
               className="frequency-panel"
-              eyebrow="Dimension ledger"
+              eyebrow="Verified concepts"
               title="Recurring verified concepts"
               action={<TableProperties aria-hidden="true" />}
             >
@@ -262,7 +262,7 @@ export default function AnalyticsContinuityPage() {
               )}
             </Panel>
 
-            <Panel eyebrow="Year desk" title="Corpus coverage by year" action={<BarChart3 aria-hidden="true" />}>
+            <Panel eyebrow="Year coverage" title="Corpus coverage by year" action={<BarChart3 aria-hidden="true" />}>
               {analytics.trends?.length && analytics.trends.length > 1 ? (
                 <TrendFigure rows={analytics.trends} />
               ) : (
@@ -276,7 +276,7 @@ export default function AnalyticsContinuityPage() {
           </div>
 
           <div className="analytics-grid analytics-grid--secondary">
-            <Panel eyebrow="Factless pattern table" title="Co-occurring concepts" action={<GitMerge aria-hidden="true" />}>
+            <Panel eyebrow="Concept relationships" title="Co-occurring concepts" action={<GitMerge aria-hidden="true" />}>
               {analytics.cooccurrences?.length ? (
                 <div className="cooccurrence-list">
                   {analytics.cooccurrences.map((item, index) => (

@@ -73,7 +73,7 @@ function RecordCard({ thesis }: { thesis: ThesisSummary }) {
         aria-label={`Open ${safeTitle(thesis.title)}`}
       >
         <BookOpen aria-hidden="true" />
-        <span>Open folio</span>
+        <span>Open thesis</span>
         <ArrowRight aria-hidden="true" />
       </Link>
     </article>
@@ -154,8 +154,8 @@ export default function RepositoryPage() {
   return (
     <div className="page-stack repository-page">
       <PageHeader
-        eyebrow="Repository · verified evidence search"
-        title="Find the source, not just the title."
+        eyebrow="Repository"
+        title="Search verified research."
         introduction="Search approved thesis text with ranked retrieval, then follow each match to its reviewed section and source page."
         actions={
           <Link className="button button--primary" to="/import">
@@ -218,7 +218,7 @@ export default function RepositoryPage() {
 
       <div className="results-heading" aria-live="polite">
         <div>
-          <p className="section-kicker">Archive catalog</p>
+          <p className="section-kicker">Search results</p>
           <h2>{remote.state === 'loading' ? 'Reading the index…' : `${records.length} record${records.length === 1 ? '' : 's'}`}</h2>
         </div>
         <div className="results-heading__legend">

@@ -26,20 +26,25 @@ export function PageHeader({
   title,
   introduction,
   actions,
+  variant = 'compact',
+  trustLine,
 }: {
   eyebrow: string;
   title: string;
   introduction: string;
   actions?: ReactNode;
+  variant?: 'centered' | 'compact';
+  trustLine?: ReactNode;
 }) {
   return (
-    <header className="page-header">
+    <header className={cx('page-header', `page-header--${variant}`)}>
       <div className="page-header__copy">
         <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
         <p className="page-header__intro">{introduction}</p>
       </div>
       {actions ? <div className="page-header__actions">{actions}</div> : null}
+      {trustLine ? <div className="page-header__trust">{trustLine}</div> : null}
     </header>
   );
 }
@@ -52,6 +57,7 @@ export function Panel({
   className,
   id,
   ariaLabel,
+  tone = 'plain',
 }: {
   title?: string;
   eyebrow?: string;
@@ -60,9 +66,14 @@ export function Panel({
   className?: string;
   id?: string;
   ariaLabel?: string;
+  tone?: 'plain' | 'mint' | 'dark';
 }) {
   return (
-    <section className={cx('paper-panel', className)} id={id} aria-label={ariaLabel}>
+    <section
+      className={cx('paper-panel', `paper-panel--${tone}`, className)}
+      id={id}
+      aria-label={ariaLabel}
+    >
       {title || eyebrow || action ? (
         <div className="paper-panel__heading">
           <div>

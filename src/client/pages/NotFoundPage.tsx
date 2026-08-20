@@ -6,14 +6,14 @@ export default function NotFoundPage() {
   return (
     <div className="page-stack not-found-page">
       <PageHeader
-        eyebrow="Archive routing note · 404"
-        title="This desk drawer has no matching folio."
+        eyebrow="404"
+        title="Page not found."
         introduction="The local address may be incomplete, or the research record may have been archived."
       />
       <Panel>
         <EmptyState
           kind="search"
-          title="Local route not found"
+          title="Route not found"
           detail="Return to the desk overview or search the verified repository."
           action={
             <div className="button-row">

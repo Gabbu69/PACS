@@ -157,8 +157,8 @@ export default function ThesisDetailPage() {
   return (
     <div className="page-stack thesis-detail-page">
       <PageHeader
-        eyebrow="Research folio · source evidence"
-        title={detail ? safeTitle(detail.title) : 'Opening research folio…'}
+        eyebrow="Research record"
+        title={detail ? safeTitle(detail.title) : 'Opening research record…'}
         introduction="Structured fields are navigation aids. The preserved PDF remains the authoritative academic source."
         actions={
           <>
@@ -259,7 +259,7 @@ export default function ThesisDetailPage() {
 
             <aside className="evidence-notebook" aria-labelledby="evidence-notebook-title">
               <div className="evidence-notebook__head">
-                <p className="section-kicker">Evidence slips</p>
+                <p className="section-kicker">Evidence references</p>
                 <h2 id="evidence-notebook-title">Trace this record</h2>
                 <p>Select an excerpt to bring its cited page into the one-page viewer.</p>
               </div>
@@ -278,7 +278,7 @@ export default function ThesisDetailPage() {
               ) : (
                 <EmptyState
                   kind="insufficient"
-                  title="No evidence slips recorded"
+                  title="No evidence references recorded"
                   detail="The source can still be reviewed directly. Add page references during verification."
                 />
               )}
@@ -328,7 +328,7 @@ export default function ThesisDetailPage() {
                 />
               )}
             </Panel>
-            <Panel eyebrow="Next desk action" title="Continue the research thread">
+            <Panel eyebrow="Next action" title="Explore related studies">
               <div className="next-action-card">
                 <Network aria-hidden="true" />
                 <p>
@@ -346,7 +346,7 @@ export default function ThesisDetailPage() {
         <Panel>
           <EmptyState
             kind="search"
-            title="Research folio not found"
+            title="Research record not found"
             detail="This local record may have been archived or the address may be incomplete."
             action={
               <Link className="button button--secondary" to="/repository">

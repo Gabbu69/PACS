@@ -1,21 +1,17 @@
 import {
   ArrowRight,
-  BookCopy,
+  BarChart3,
+  BookOpenText,
   CheckCircle2,
-  Clock3,
-  FileCheck2,
+  Database,
   FileSearch,
   FileUp,
-  Fingerprint,
-  LibraryBig,
-  Lightbulb,
+  FlaskConical,
+  RefreshCw,
+  Search,
+  ShieldCheck,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { api } from '../lib/api';
-import { demoDashboard } from '../lib/demo';
-import { formatDate, safeTitle } from '../lib/format';
-import type { FreshnessState, ThesisSummary } from '../lib/types';
-import { useRemoteData } from '../hooks/useRemoteData';
 import {
   DataMarker,
   DataStateBanner,
@@ -23,31 +19,39 @@ import {
   LoadingBlock,
   PageHeader,
   Panel,
-  RevisionRail,
   ReviewBadge,
-  StatBlock,
 } from '../components/ui';
+import { useRemoteData } from '../hooks/useRemoteData';
+import { api } from '../lib/api';
+import { demoDashboard } from '../lib/demo';
+import { safeTitle } from '../lib/format';
+import type { FreshnessState, ThesisSummary } from '../lib/types';
 
-function ThesisLedgerRow({ thesis }: { thesis: ThesisSummary }) {
+function displayCount(value: number | null | undefined): string {
+  return value === null || value === undefined ? '—' : value.toLocaleString('en-PH');
+}
+
+function freshnessLabel(value: FreshnessState | undefined): string {
+  if (value === 'current') return 'Current';
+  if (value === 'stale') return 'Refresh needed';
+  if (value === 'never_run') return 'Not built';
+  return 'Unknown';
+}
+
+function ReviewQueueItem({ thesis }: { thesis: ThesisSummary }) {
   return (
-    <Link className="ledger-row" to={`/theses/${encodeURIComponent(thesis.id)}`}>
-      <span className="ledger-row__folio" aria-hidden="true">
-        {thesis.year ?? '—'}
-      </span>
-      <span className="ledger-row__main">
+    <Link className="workflow-review-item" to={`/theses/${encodeURIComponent(thesis.id)}`}>
+      <span className="workflow-review-item__copy">
         <strong>{safeTitle(thesis.title)}</strong>
         <small>
-          {thesis.authors.length ? thesis.authors.join(', ') : 'Author unavailable'} ·{' '}
-          {thesis.program || 'Program unavailable'}
+          {thesis.authors.length ? thesis.authors.join(', ') : 'Author unavailable'}
+          {thesis.year ? ` · ${thesis.year}` : ''}
         </small>
       </span>
       <ReviewBadge state={thesis.status} />
-      <ArrowRight className="ledger-row__arrow" aria-hidden="true" />
+      <ArrowRight aria-hidden="true" />
     </Link>
   );
-}
-function freshness(value: FreshnessState | undefined): FreshnessState {
-  return value ?? 'unknown';
 }
 
 export default function DashboardPage() {
@@ -57,27 +61,31 @@ export default function DashboardPage() {
     isEmpty: () => false,
   });
   const data = remote.data;
+  const reviewCount = data?.needsReview ?? data?.reviewQueue?.length;
+  const recentThesis = data?.recentTheses?.[0];
+  const continuityCandidate = data?.continuitySignals?.[0];
   const revisions = data?.revisions;
-  const today = new Intl.DateTimeFormat('en-PH', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(new Date());
 
   return (
-    <div className="page-stack dashboard-page">
+    <div className="page-stack dashboard-page dashboard-page--human-centered">
       <PageHeader
-        eyebrow="Desk overview · daily brief"
-        title="The archive remembers what research can continue."
-        introduction="Review incoming evidence, check derived-data freshness, and follow traceable research threads from one local desk."
+        eyebrow="Platform for Academic Continuity and Search"
+        title="Keep research connected to its evidence."
+        introduction="Preserve permitted theses, verify every claim, and continue earlier work from one private local desk."
+        variant="centered"
+        trustLine={
+          <span className="dashboard-hero__trust">
+            <ShieldCheck aria-hidden="true" />
+            Stored locally on 127.0.0.1 · human-reviewed evidence only
+          </span>
+        }
         actions={
           <>
-            <Link className="button button--primary" to="/import">
-              <FileUp aria-hidden="true" /> Import thesis
+            <Link className="button button--primary" to="/repository">
+              <Search aria-hidden="true" /> Search archive
             </Link>
-            <Link className="button button--secondary" to="/repository">
-              <FileSearch aria-hidden="true" /> Search archive
+            <Link className="button button--secondary" to="/import">
+              <FileUp aria-hidden="true" /> Import PDF
             </Link>
           </>
         }
@@ -86,222 +94,222 @@ export default function DashboardPage() {
       <DataStateBanner state={remote.state} error={remote.error} onRetry={remote.reload} />
 
       {remote.state === 'loading' ? (
-        <LoadingBlock label="Preparing the research desk…" />
+        <LoadingBlock label="Opening the local research desk…" />
       ) : data ? (
-        <>
-          <section className="daily-brief" aria-labelledby="daily-brief-title">
-            <div className="daily-brief__lead">
-              <div className="daily-brief__date">
-                <Clock3 aria-hidden="true" />
-                <span>{today}</span>
+        <section className="workflow-board" aria-labelledby="workflow-board-title">
+          <h2 className="sr-only" id="workflow-board-title">
+            Research evidence workflow
+          </h2>
+
+          <Panel
+            className="workflow-board__verification"
+            eyebrow="Verification queue"
+            title="Review before reuse"
+            action={
+              <Link className="text-button" to="/import">
+                Open queue <ArrowRight aria-hidden="true" />
+              </Link>
+            }
+          >
+            <div
+              className="workflow-board__count"
+              aria-label={`${displayCount(reviewCount)} records need review`}
+            >
+              <strong>{displayCount(reviewCount)}</strong>
+              <span>{reviewCount === 1 ? 'record needs review' : 'records need review'}</span>
+            </div>
+            {data.reviewQueue?.length ? (
+              <div className="workflow-review-list">
+                {data.reviewQueue.slice(0, 2).map((thesis) => (
+                  <ReviewQueueItem key={thesis.id} thesis={thesis} />
+                ))}
               </div>
-              <DataMarker kind={data.corpusKind ?? 'unknown'} />
-              <h2 id="daily-brief-title">Archive brief</h2>
-              <p>
-                {data.needsReview
-                  ? `${data.needsReview} record${data.needsReview === 1 ? '' : 's'} need a curator decision before entering search, mining, or the warehouse.`
-                  : 'The review tray is clear. Newly verified evidence can now move through the derived-data pipeline.'}
-              </p>
-              <div className="daily-brief__note">
-                <Fingerprint aria-hidden="true" />
-                <span>
-                  Original PDFs remain authoritative. Missing information stays missing until a human
-                  verifies it.
-                </span>
+            ) : (
+              <EmptyState
+                title="No records are waiting"
+                detail="New imports appear here until a curator verifies their fields or marks them unavailable."
+              />
+            )}
+          </Panel>
+
+          <Panel
+            className="workflow-board__readiness"
+            tone="mint"
+            eyebrow="Evidence readiness"
+            title="Approved for discovery"
+            action={<DataMarker kind={data.corpusKind ?? 'unknown'} compact />}
+          >
+            <div className="readiness-metrics">
+              <div className="readiness-metric">
+                <strong>{displayCount(data.verifiedTheses)}</strong>
+                <span>verified theses</span>
+                <small>
+                  {data.totalTheses === null || data.totalTheses === undefined
+                    ? 'Collection total unavailable'
+                    : `${displayCount(data.totalTheses)} total records`}
+                </small>
+              </div>
+              <div className="readiness-metric">
+                <strong>{displayCount(data.searchablePages)}</strong>
+                <span>approved pages</span>
+                <small>Available to evidence-linked search</small>
               </div>
             </div>
-            <div className="daily-brief__stats">
-              <StatBlock
-                label="Local collection"
-                value={data.totalTheses ?? '—'}
-                note="imported records"
-                tone="ink"
-              />
-              <StatBlock
-                label="Evidence-ready"
-                value={data.verifiedTheses ?? '—'}
-                note="verified theses"
-                tone="teal"
-              />
-              <StatBlock
-                label="Review tray"
-                value={data.needsReview ?? '—'}
-                note="awaiting decisions"
-                tone="ochre"
-              />
-              <StatBlock
-                label="Searchable"
-                value={data.searchablePages?.toLocaleString('en-PH') ?? '—'}
-                note="approved pages"
-                tone="plum"
-              />
+            <p className="readiness-note">
+              <CheckCircle2 aria-hidden="true" /> Only verified sections and approved source pages are
+              included.
+            </p>
+          </Panel>
+
+          <nav className="workflow-board__shortcuts" aria-label="Research desk shortcuts">
+            <div className="workflow-shortcut-intro">
+              <strong>Continue your work</strong>
+              <span>Open a focused workspace</span>
             </div>
-          </section>
+            <Link to="/repository">
+              <FileSearch aria-hidden="true" /> Search
+            </Link>
+            <Link to="/import">
+              <FileUp aria-hidden="true" /> Import
+            </Link>
+            <Link to="/pql">
+              <FlaskConical aria-hidden="true" /> PQL
+            </Link>
+            <Link to="/analytics">
+              <BarChart3 aria-hidden="true" /> Analytics
+            </Link>
+          </nav>
 
-          <div className="dashboard-grid dashboard-grid--primary">
-            <Panel
-              eyebrow="Derived-data ledger"
-              title="What is current?"
-              action={<span className="folio-label">Corpus r{revisions?.corpus ?? '—'}</span>}
-            >
-              <div className="revision-list">
-                <RevisionRail
-                  label="Full-text index"
-                  revision={revisions?.search}
-                  state={freshness(revisions?.searchState)}
-                />
-                <RevisionRail
-                  label="Similarity model"
-                  revision={revisions?.mining}
-                  state={freshness(revisions?.miningState)}
-                />
-                <RevisionRail
-                  label="Research data mart"
-                  revision={revisions?.warehouse}
-                  state={freshness(revisions?.warehouseState)}
-                />
-              </div>
-              <div className="ledger-footnote">
-                <CheckCircle2 aria-hidden="true" />
-                <span>
-                  Search, mining, and analytics publish their source revision so stale evidence is visible.
+          <section
+            className="workflow-board__evidence-stage"
+            aria-label="Recent evidence and derived-data status"
+          >
+            <div className="evidence-stage__wash" aria-hidden="true" />
+
+            <article className="evidence-stage-card evidence-stage-card--thesis">
+              <div className="evidence-stage-card__heading">
+                <span className="evidence-stage-card__icon">
+                  <BookOpenText aria-hidden="true" />
                 </span>
+                <span>Recent thesis</span>
               </div>
-            </Panel>
-
-            <Panel
-              eyebrow="Curator's tray"
-              title="Needs verification"
-              action={
-                <Link className="text-button" to="/import">
-                  Open tray <ArrowRight aria-hidden="true" />
-                </Link>
-              }
-            >
-              {data.reviewQueue?.length ? (
-                <div className="compact-ledger">
-                  {data.reviewQueue.slice(0, 3).map((thesis) => (
-                    <ThesisLedgerRow key={thesis.id} thesis={thesis} />
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title="The tray is clear"
-                  detail="New imports will wait here until each required field is verified or marked unavailable."
-                />
-              )}
-            </Panel>
-          </div>
-
-          <div className="dashboard-grid dashboard-grid--secondary">
-            <Panel
-              className="recent-records"
-              eyebrow="Recent folios"
-              title="Open research records"
-              action={
-                <Link className="text-button" to="/repository">
-                  Full repository <ArrowRight aria-hidden="true" />
-                </Link>
-              }
-            >
-              {data.recentTheses?.length ? (
-                <div className="folio-stack">
-                  {data.recentTheses.slice(0, 4).map((thesis, index) => (
+              {recentThesis ? (
+                <>
+                  <h3>{safeTitle(recentThesis.title)}</h3>
+                  <p>
+                    {recentThesis.authors.length
+                      ? recentThesis.authors.join(', ')
+                      : 'Author unavailable'}
+                  </p>
+                  <small>
+                    {recentThesis.program || 'Program unavailable'}
+                    {recentThesis.year ? ` · ${recentThesis.year}` : ''}
+                  </small>
+                  <div className="evidence-stage-card__footer">
+                    <ReviewBadge state={recentThesis.status} />
                     <Link
-                      className="folio-card"
-                      key={thesis.id}
-                      to={`/theses/${encodeURIComponent(thesis.id)}`}
+                      className="text-button"
+                      to={`/theses/${encodeURIComponent(recentThesis.id)}`}
                     >
-                      <span className="folio-card__tab">Folio {String(index + 1).padStart(2, '0')}</span>
-                      <span className="folio-card__icon">
-                        <BookCopy aria-hidden="true" />
-                      </span>
-                      <span className="folio-card__copy">
-                        <strong>{safeTitle(thesis.title)}</strong>
-                        <small>
-                          {thesis.year ?? 'Year unavailable'} · {thesis.program || 'Program unavailable'}
-                        </small>
-                        <em>Updated {formatDate(thesis.updatedAt)}</em>
-                      </span>
-                      <ReviewBadge state={thesis.status} />
+                      Open record <ArrowRight aria-hidden="true" />
                     </Link>
-                  ))}
-                </div>
+                  </div>
+                </>
               ) : (
                 <EmptyState
                   kind="archive"
-                  title="No research has been imported"
-                  detail="Begin with a permitted, prepared PDF. PACS will copy the source into local storage."
+                  title="No thesis has been imported"
+                  detail="A permitted PDF will appear here after it is copied into local storage."
                   action={
                     <Link className="button button--primary button--small" to="/import">
-                      <FileUp aria-hidden="true" /> Import first thesis
+                      <FileUp aria-hidden="true" /> Import first PDF
                     </Link>
                   }
                 />
               )}
-            </Panel>
+            </article>
 
-            <Panel
-              className="thread-preview"
-              eyebrow="Continuity notebook"
-              title="Candidate threads"
-              action={
-                <Link className="text-button" to="/analytics#continuity">
-                  Review evidence <ArrowRight aria-hidden="true" />
-                </Link>
-              }
-            >
+            <article className="evidence-stage-card evidence-stage-card--continuity">
               <div className="boundary-note">
-                <Lightbulb aria-hidden="true" />
+                <ShieldCheck aria-hidden="true" />
                 <span>Candidate evidence - not a proven research gap</span>
               </div>
-              {data.continuitySignals?.length ? (
-                <div className="thread-list">
-                  {data.continuitySignals.slice(0, 3).map((signal, index) => (
-                    <article className="thread-card" key={signal.id}>
-                      <span className="thread-card__index">{String(index + 1).padStart(2, '0')}</span>
-                      <div>
-                        <strong>{signal.label}</strong>
-                        <p>{signal.detail}</p>
-                        <small>
-                          {signal.evidence.length} evidence item
-                          {signal.evidence.length === 1 ? '' : 's'} · human review required
-                        </small>
-                      </div>
-                    </article>
-                  ))}
-                </div>
+              {continuityCandidate ? (
+                <>
+                  <span className="evidence-stage-card__label">Continuity candidate</span>
+                  <h3>{continuityCandidate.label}</h3>
+                  <p>{continuityCandidate.detail}</p>
+                  <small>
+                    {continuityCandidate.evidence.length} supporting evidence item
+                    {continuityCandidate.evidence.length === 1 ? '' : 's'} · human review required
+                  </small>
+                  <Link className="text-button" to="/analytics#continuity">
+                    Review sources <ArrowRight aria-hidden="true" />
+                  </Link>
+                </>
               ) : (
                 <EmptyState
                   kind="insufficient"
-                  title="Not enough verified evidence"
-                  detail="Candidate threads appear only after verified limitations or recommendations can be compared."
+                  title="No continuity candidate yet"
+                  detail="Candidates appear only when multiple verified records provide supporting evidence."
+                  action={
+                    <Link className="text-button" to="/analytics#continuity">
+                      Open continuity view <ArrowRight aria-hidden="true" />
+                    </Link>
+                  }
                 />
               )}
-            </Panel>
-          </div>
+            </article>
 
-          <section className="desk-principles" aria-label="Research desk principles">
-            <div>
-              <LibraryBig aria-hidden="true" />
-              <span>
-                <strong>Preserve</strong> the original source
-              </span>
-            </div>
-            <div>
-              <FileCheck2 aria-hidden="true" />
-              <span>
-                <strong>Verify</strong> every structured claim
-              </span>
-            </div>
-            <div>
-              <FileSearch aria-hidden="true" />
-              <span>
-                <strong>Trace</strong> every result to evidence
-              </span>
-            </div>
+            <article className="evidence-stage-card evidence-stage-card--freshness">
+              <div className="evidence-stage-card__heading">
+                <span className="evidence-stage-card__icon">
+                  <Database aria-hidden="true" />
+                </span>
+                <span>Derived-data freshness</span>
+              </div>
+              <strong className="freshness-revision">Corpus r{revisions?.corpus ?? '—'}</strong>
+              <dl className="freshness-list">
+                <div>
+                  <dt>Search index</dt>
+                  <dd>
+                    <span>
+                      {revisions?.search === null || revisions?.search === undefined
+                        ? 'No revision'
+                        : `r${revisions.search}`}
+                    </span>
+                    <strong>{freshnessLabel(revisions?.searchState)}</strong>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Similarity</dt>
+                  <dd>
+                    <span>
+                      {revisions?.mining === null || revisions?.mining === undefined
+                        ? 'No revision'
+                        : `r${revisions.mining}`}
+                    </span>
+                    <strong>{freshnessLabel(revisions?.miningState)}</strong>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Data mart</dt>
+                  <dd>
+                    <span>
+                      {revisions?.warehouse === null || revisions?.warehouse === undefined
+                        ? 'No revision'
+                        : `r${revisions.warehouse}`}
+                    </span>
+                    <strong>{freshnessLabel(revisions?.warehouseState)}</strong>
+                  </dd>
+                </div>
+              </dl>
+              <Link className="text-button" to="/settings">
+                <RefreshCw aria-hidden="true" /> Check revisions
+              </Link>
+            </article>
           </section>
-        </>
+        </section>
       ) : null}
     </div>
   );
