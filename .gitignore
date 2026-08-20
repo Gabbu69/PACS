@@ -1,0 +1,30 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.log
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+
+# Local runtime state - never commit real research or databases.
+data/*
+!data/.gitkeep
+storage/*
+!storage/.gitkeep
+!storage/demo-fixtures/
+!storage/demo-fixtures/*.pdf
+backups/*
+!backups/.gitkeep
+tmp/
+
+# Local settings and secrets.
+.env
+.env.*
+!.env.example
+
+# Generated evaluation output.
+artifacts/
+tests/fixtures/rendered/
