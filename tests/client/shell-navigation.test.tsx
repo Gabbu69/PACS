@@ -47,6 +47,7 @@ describe('application shell navigation', () => {
     expect(pqlLink).not.toHaveClass('is-active');
     expect(screen.getByRole('link', { name: 'PACS home' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(document.querySelectorAll('img.pacs-brand__logo')).toHaveLength(1);
 
     expect(
       await screen.findByLabelText('Local desk ready at 127.0.0.1'),

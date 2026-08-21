@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
-  BookOpenText,
   Braces,
   FileUp,
   Home,
@@ -17,6 +16,7 @@ import { api } from '../lib/api';
 import { demoSystemStatus } from '../lib/demo';
 import { useRemoteData } from '../hooks/useRemoteData';
 import { cx, DataMarker } from './ui';
+import pacsDocumentMark from '../assets/pacs-document-mark.png';
 
 interface NavigationItem {
   to: string;
@@ -154,7 +154,7 @@ export default function AppShell() {
             className={cx('pacs-brand', location.pathname === '/' && 'is-active')}
           >
             <span className="pacs-brand__mark" aria-hidden="true">
-              <BookOpenText />
+              <img className="pacs-brand__logo" src={pacsDocumentMark} alt="" />
             </span>
             <span className="pacs-brand__copy">
               <strong>PACS</strong>
@@ -235,7 +235,7 @@ export default function AppShell() {
             <div className="mobile-drawer__header">
               <div className="mobile-drawer__brand">
                 <span className="pacs-brand__mark" aria-hidden="true">
-                  <BookOpenText />
+                  <img className="pacs-brand__logo" src={pacsDocumentMark} alt="" />
                 </span>
                 <div>
                   <strong id="mobile-navigation-title">PACS Research Desk</strong>
