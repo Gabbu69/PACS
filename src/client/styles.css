@@ -715,9 +715,11 @@ canvas {
 
 .data-marker--synthetic,
 .data-marker--demo {
-  color: var(--plum-700);
-  background: var(--plum-100);
-  border-color: #d9c5d4;
+  color: var(--ink-700);
+  background: var(--paper-100);
+  border-color: var(--ink-200);
+  border-radius: 8px;
+  font-weight: 600;
 }
 
 .data-marker--unknown {

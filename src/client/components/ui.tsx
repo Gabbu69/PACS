@@ -95,15 +95,19 @@ export function DataMarker({
   kind: CorpusKind;
   compact?: boolean;
 }) {
+  const isDemo = kind === 'synthetic' || kind === 'demo';
   const label =
     kind === 'real'
       ? 'Permitted corpus'
-      : kind === 'synthetic' || kind === 'demo'
-        ? 'Synthetic preview'
+      : isDemo
+        ? 'Demo corpus'
         : 'Corpus not identified';
   return (
-    <span className={cx('data-marker', `data-marker--${kind}`, compact && 'data-marker--compact')}>
-      {kind === 'real' ? <ShieldCheck aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+    <span
+      className={cx('data-marker', `data-marker--${kind}`, compact && 'data-marker--compact')}
+      aria-label={isDemo ? 'Synthetic demo corpus' : undefined}
+    >
+      {kind === 'real' ? <ShieldCheck aria-hidden="true" /> : kind === 'unknown' ? <CircleDashed aria-hidden="true" /> : null}
       {label}
     </span>
   );

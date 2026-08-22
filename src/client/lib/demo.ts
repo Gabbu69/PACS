@@ -507,5 +507,5 @@ export const demoSystemStatus: SystemStatus = {
   offlineReady: true,
   bindAddress: '127.0.0.1',
   revisions: demoDashboard.revisions,
-  warnings: ['Synthetic preview only; no real thesis records are shown.'],
+  warnings: ['Demo corpus only; no real thesis records are shown.'],
 };

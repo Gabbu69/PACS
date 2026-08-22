@@ -257,7 +257,7 @@ export default function ThesisDetailPage() {
                 onPageChange={setEvidencePage}
                 unavailableReason={
                   isFallbackDemo
-                    ? 'Synthetic preview records intentionally have no fabricated source PDF.'
+                    ? 'Demo corpus records intentionally have no fabricated source PDF.'
                     : 'The source is missing, restricted, or not available through the local API.'
                 }
               />

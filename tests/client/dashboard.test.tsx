@@ -103,7 +103,7 @@ describe('human-centered dashboard', () => {
     expect(screen.getByText('5')).toBeInTheDocument();
     expect(screen.getByText('7 total records')).toBeInTheDocument();
     expect(screen.getByText('86')).toBeInTheDocument();
-    expect(screen.getByText('Synthetic preview')).toBeInTheDocument();
+    expect(screen.getByText('Demo corpus')).toBeInTheDocument();
 
     expect(screen.getByText('Offline Research Archive')).toBeInTheDocument();
     expect(screen.getByText('Repeated connectivity limitation')).toBeInTheDocument();
