@@ -398,6 +398,10 @@ canvas {
   padding: 40px 48px 72px;
 }
 
+.main-content:focus-visible {
+  outline: none;
+}
+
 .app-footer {
   display: flex;
   justify-content: space-between;
@@ -405,7 +409,6 @@ canvas {
   padding: 18px clamp(24px, 3vw, 46px) 22px;
   color: var(--ink-600);
   font-size: 12px;
-  border-top: 1px solid rgba(63, 96, 104, 0.12);
 }
 
 .page-stack {
@@ -4175,7 +4178,6 @@ kbd {
   padding: 20px 48px 26px;
   color: var(--ink-600);
   font-size: 12px;
-  border-color: var(--paper-300);
 }
 
 .mobile-drawer-layer {
