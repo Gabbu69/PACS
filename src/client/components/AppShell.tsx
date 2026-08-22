@@ -155,8 +155,6 @@ export default function AppShell() {
   }, [menuOpen]);
 
   const corpusKind = status.data?.corpusKind ?? 'unknown';
-  const ready = status.data?.status === 'ready';
-  const bindAddress = status.data?.bindAddress ?? '127.0.0.1';
   const closeMenu = () => setMenuOpen(false);
 
   return (
@@ -192,16 +190,9 @@ export default function AppShell() {
           />
 
           <div className="app-topbar__utilities">
-            <div
-              className="topbar-local-status"
-              aria-label={`Local desk on ${bindAddress}`}
-            >
-              <span className="topbar-local-status__copy">
-                <strong>Local desk</strong>
-                <small>{bindAddress}</small>
-              </span>
+            <span className="topbar-corpus-marker">
               <DataMarker kind={corpusKind} compact />
-            </div>
+            </span>
 
             <NavLink
               to="/settings"
@@ -280,13 +271,6 @@ export default function AppShell() {
 
             <div className="mobile-drawer__status">
               <DataMarker kind={corpusKind} compact />
-              <div
-                className="local-status"
-                aria-label={`${ready ? 'Local desk available' : 'Local desk status pending'} on ${bindAddress}`}
-              >
-                <strong>{ready ? 'Local desk' : 'Status pending'}</strong>
-                <span>{bindAddress} · no cloud runtime</span>
-              </div>
             </div>
           </aside>
         </div>

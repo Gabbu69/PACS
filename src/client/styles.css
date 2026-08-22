@@ -339,24 +339,6 @@ canvas {
   padding: 22px 3px 0;
 }
 
-.local-status {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-  padding-top: 13px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.local-status strong {
-  font-size: 11px;
-}
-
-.local-status span {
-  color: var(--ink-500);
-  font-size: 9px;
-}
-
 .workspace-frame {
   display: flex;
   min-height: 100vh;
@@ -3792,7 +3774,6 @@ kbd {
   font-family: 'Source Sans 3', 'Segoe UI', sans-serif;
 }
 
-.topbar-local-status__copy small,
 .evidence-stage-card .continuity-disclaimer,
 .freshness-list dt,
 .freshness-list dd span,
@@ -4163,32 +4144,13 @@ kbd {
   gap: 8px;
 }
 
-.topbar-local-status {
-  display: flex;
+.topbar-corpus-marker {
+  display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
-  padding-right: 8px;
 }
 
-.topbar-local-status__copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  line-height: 1.05;
-}
-
-.topbar-local-status__copy strong {
-  font-size: 12px;
-}
-
-.topbar-local-status__copy small {
-  margin-top: 4px;
-  color: var(--ink-600);
-  font-size: 11px;
-}
-
-.topbar-local-status .data-marker {
+.topbar-corpus-marker .data-marker {
   max-width: 142px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4326,10 +4288,6 @@ kbd {
   margin-top: auto;
   padding-top: 18px;
   border-top: 1px solid var(--paper-300);
-}
-
-.mobile-drawer__status .local-status {
-  border-top: 0;
 }
 
 /* Page header variants */
@@ -4860,10 +4818,6 @@ kbd {
     padding-inline: 9px;
   }
 
-  .topbar-local-status .data-marker {
-    display: none;
-  }
-
   .workflow-board {
     grid-template-columns: minmax(0, 1.08fr) minmax(215px, 0.82fr) minmax(320px, 1fr);
   }
@@ -4879,7 +4833,7 @@ kbd {
 
   .top-navigation,
   .topbar-settings,
-  .topbar-local-status {
+  .topbar-corpus-marker {
     display: none;
   }
 
@@ -4953,10 +4907,6 @@ kbd {
 @media (max-width: 719px) {
   .app-topbar__inner {
     padding-inline: 16px;
-  }
-
-  .topbar-local-status .data-marker {
-    display: none;
   }
 
   .pacs-brand__copy small {
