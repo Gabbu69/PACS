@@ -50,8 +50,9 @@ describe('application shell navigation', () => {
     expect(document.querySelectorAll('img.pacs-brand__logo')).toHaveLength(1);
 
     expect(
-      await screen.findByLabelText('Local desk ready at 127.0.0.1'),
+      await screen.findByLabelText('Local desk on 127.0.0.1'),
     ).toBeInTheDocument();
+    expect(document.querySelector('.topbar-local-status__dot')).toBeNull();
     expect(screen.getByText('Permitted corpus')).toBeInTheDocument();
   });
 
@@ -64,7 +65,7 @@ describe('application shell navigation', () => {
 
     expect(repositoryLink).toHaveClass('is-active');
     expect(repositoryLink).toHaveAttribute('aria-current', 'page');
-    expect(await screen.findByLabelText('Local desk ready at 127.0.0.1')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Local desk on 127.0.0.1')).toBeInTheDocument();
   });
 
   it('traps focus in the mobile drawer, closes with Escape, and returns focus', async () => {
@@ -76,6 +77,8 @@ describe('application shell navigation', () => {
     const dialog = screen.getByRole('dialog', { name: 'PACS Research Desk' });
     const closeButton = within(dialog).getByRole('button', { name: 'Close navigation' });
 
+    expect(within(dialog).getByLabelText('Local desk available on 127.0.0.1')).toBeInTheDocument();
+    expect(dialog.querySelector('.local-status__dot')).toBeNull();
     await waitFor(() => expect(closeButton).toHaveFocus());
     await user.tab({ shift: true });
     expect(within(dialog).getByRole('link', { name: 'Settings' })).toHaveFocus();

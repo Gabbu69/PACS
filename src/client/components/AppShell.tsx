@@ -194,15 +194,10 @@ export default function AppShell() {
           <div className="app-topbar__utilities">
             <div
               className="topbar-local-status"
-              aria-label={`${ready ? 'Local desk ready' : 'Local desk preview'} at ${bindAddress}`}
-              aria-live="polite"
+              aria-label={`Local desk on ${bindAddress}`}
             >
-              <span
-                className={cx('topbar-local-status__dot', ready && 'is-ready')}
-                aria-hidden="true"
-              />
               <span className="topbar-local-status__copy">
-                <strong>{ready ? 'Local' : 'Preview'}</strong>
+                <strong>Local desk</strong>
                 <small>{bindAddress}</small>
               </span>
               <DataMarker kind={corpusKind} compact />
@@ -285,12 +280,12 @@ export default function AppShell() {
 
             <div className="mobile-drawer__status">
               <DataMarker kind={corpusKind} compact />
-              <div className="local-status">
-                <span className={cx('local-status__dot', ready && 'is-ready')} aria-hidden="true" />
-                <div>
-                  <strong>{ready ? 'Local desk ready' : 'Preview mode'}</strong>
-                  <span>{bindAddress} · no cloud runtime</span>
-                </div>
+              <div
+                className="local-status"
+                aria-label={`${ready ? 'Local desk available' : 'Local desk status pending'} on ${bindAddress}`}
+              >
+                <strong>{ready ? 'Local desk' : 'Status pending'}</strong>
+                <span>{bindAddress} · no cloud runtime</span>
               </div>
             </div>
           </aside>
