@@ -230,10 +230,7 @@ export default function DashboardPage() {
             </article>
 
             <article className="evidence-stage-card evidence-stage-card--continuity">
-              <div className="boundary-note">
-                <ShieldCheck aria-hidden="true" />
-                <span>Candidate evidence - not a proven research gap</span>
-              </div>
+              <p className="continuity-disclaimer">Candidate evidence - not a proven research gap</p>
               {continuityCandidate ? (
                 <>
                   <span className="evidence-stage-card__label">Continuity candidate</span>

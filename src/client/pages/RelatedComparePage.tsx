@@ -5,7 +5,6 @@ import {
   Check,
   GitCompareArrows,
   Info,
-  Lightbulb,
   LoaderCircle,
   Scale,
   SearchCheck,
@@ -186,7 +185,6 @@ export default function RelatedComparePage() {
       <DataStateBanner state={remote.state} error={remote.error} onRetry={remote.reload} />
 
       <div className="decision-boundary decision-boundary--prominent">
-        <Lightbulb aria-hidden="true" />
         <div>
           <strong>Candidate evidence - not a proven research gap</strong>
           <span>

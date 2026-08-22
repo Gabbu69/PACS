@@ -1313,29 +1313,12 @@ kbd {
   font-style: normal;
 }
 
-.boundary-note,
 .decision-boundary {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 10px 11px;
-  color: var(--ochre-800);
-  background: var(--ochre-100);
-  border: 1px solid #e5cf95;
-  border-radius: 7px;
-}
-
-.boundary-note {
-  margin-bottom: 10px;
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.boundary-note svg,
-.decision-boundary > svg {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
+  display: block;
+  padding: 10px 0;
+  color: var(--ink-700);
+  background: transparent;
+  border-block: 1px solid var(--paper-300);
 }
 
 .thread-card {
@@ -2348,8 +2331,7 @@ kbd {
 
 /* Related studies and comparison */
 .decision-boundary--prominent {
-  padding: 13px 15px;
-  border-left: 4px solid var(--ochre-600);
+  padding: 12px 0;
 }
 
 .decision-boundary > div {
@@ -3633,10 +3615,8 @@ kbd {
 }
 
 .decision-boundary,
-.boundary-note,
 .restore-boundary {
-  border-color: #edcfba;
-  border-radius: 12px;
+  border-color: var(--paper-300);
 }
 
 .pql-pipeline {
@@ -3835,7 +3815,7 @@ kbd {
 }
 
 .topbar-local-status__copy small,
-.evidence-stage-card .boundary-note,
+.evidence-stage-card .continuity-disclaimer,
 .freshness-list dt,
 .freshness-list dd span,
 .freshness-list dd strong,
@@ -4823,10 +4803,15 @@ kbd {
   min-height: 44px;
 }
 
-.evidence-stage-card .boundary-note {
+.evidence-stage-card .continuity-disclaimer {
   margin: 0 0 6px;
-  padding: 6px 7px;
-  font-size: 11px;
+  padding: 0 0 8px;
+  color: var(--ink-600);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  background: transparent;
+  border-bottom: 1px solid var(--paper-300);
 }
 
 .freshness-revision {

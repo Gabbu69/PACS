@@ -7,7 +7,6 @@ import {
   Database,
   GitMerge,
   Layers3,
-  Lightbulb,
   LoaderCircle,
   RefreshCw,
   Route,
@@ -457,7 +456,6 @@ export default function AnalyticsContinuityPage() {
                 </p>
               </div>
               <div className="decision-boundary">
-                <Lightbulb aria-hidden="true" />
                 <div>
                   <strong>Candidate evidence - not a proven research gap</strong>
                   <span>No title approval or novelty claim is produced.</span>
