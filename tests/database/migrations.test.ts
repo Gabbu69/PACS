@@ -11,13 +11,18 @@ describe('SQLite foundation', () => {
         .prepare('SELECT name FROM schema_migrations ORDER BY name')
         .all()
         .map((row) => (row as { name: string }).name),
-    ).toEqual(['001_core.sql', '002_fts.sql', '003_mining_cache.sql']);
+    ).toEqual(['001_core.sql', '002_fts.sql', '003_mining_cache.sql', '004_evidence_search.sql']);
+    expect(
+      pacs.databases.operational
+        .prepare('SELECT count(*) AS count FROM schema_migrations WHERE sha256 IS NULL')
+        .get(),
+    ).toEqual({ count: 0 });
     expect(
       pacs.databases.warehouse
         .prepare('SELECT name FROM schema_migrations ORDER BY name')
         .all()
         .map((row) => (row as { name: string }).name),
-    ).toEqual(['001_core.sql']);
+    ).toEqual(['001_core.sql', '002_continuity_runs.sql']);
 
     expect(runMigrations(pacs.databases)).toEqual({ operational: [], warehouse: [] });
   });

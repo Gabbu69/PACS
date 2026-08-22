@@ -1,7 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { bumpCorpusRevision, getRevisionState } from '../../src/server/audit.js';
-import { getAnalytics, runEtlSnapshot } from '../../src/server/warehouse/runEtlSnapshot.js';
+import {
+  getAnalytics,
+  getEtlRun,
+  listEtlRuns,
+  runEtlSnapshot,
+} from '../../src/server/warehouse/runEtlSnapshot.js';
 import { createTestPacs } from '../helpers/temp-pacs.js';
 
 function insertOperationalThesis(
@@ -198,6 +203,25 @@ describe('warehouse ETL reconciliation', () => {
     expect(getRevisionState(pacs.databases.operational)).toMatchObject({
       sourceRevision: 1,
       warehouseRevision: 1,
+    });
+    expect(listEtlRuns(pacs.databases, 'synthetic')).toEqual([
+      expect.objectContaining({
+        id: result.runId,
+        status: 'completed',
+        loadedCount: 1,
+        skippedCount: 2,
+        failedCheckCount: 0,
+      }),
+    ]);
+    expect(getEtlRun(pacs.databases, result.runId)).toMatchObject({
+      snapshotId: result.snapshotId,
+      items: expect.arrayContaining([
+        expect.objectContaining({ thesisId: 'eligible', outcome: 'loaded' }),
+        expect.objectContaining({ thesisId: 'draft', outcome: 'skipped' }),
+      ]),
+      qualityChecks: expect.arrayContaining([
+        expect.objectContaining({ name: 'source_to_fact_reconciliation', passed: true }),
+      ]),
     });
   });
 

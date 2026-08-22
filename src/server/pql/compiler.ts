@@ -10,6 +10,7 @@ import { lexPql, type Token } from './lexer.js';
 import { parsePql } from './parser.js';
 
 type FieldType = 'string' | 'number';
+export const MAX_PQL_PREDICATES = 32;
 const FIELD_TYPES: Record<string, FieldType> = {
   title: 'string', year: 'number', program: 'string', academic_unit: 'string', topic: 'string',
   author: 'string', method: 'string', technology: 'string', keyword: 'string', abstract: 'string', problem: 'string',
@@ -29,9 +30,11 @@ function fieldSql(field: string): string {
     academic_unit: "coalesce(t.academic_unit, '')", topic: "coalesce(t.topic, '')",
     method: "coalesce(t.research_method, '')", technology: "coalesce(t.technologies, '')",
     keyword: `coalesce((SELECT group_concat(k.label, ' ') FROM thesis_keywords tk
-                        JOIN keywords k ON k.id = tk.keyword_id WHERE tk.thesis_id = t.id), '')`,
+                        JOIN keywords k ON k.id = tk.keyword_id
+                        WHERE tk.thesis_id = t.id AND tk.review_state = 'verified'), '')`,
     author: `coalesce((SELECT group_concat(a.display_name, ' ') FROM thesis_authors ta
-                       JOIN authors a ON a.id = ta.author_id WHERE ta.thesis_id = t.id), '')`,
+                       JOIN authors a ON a.id = ta.author_id
+                       WHERE ta.thesis_id = t.id AND ta.review_state = 'verified'), '')`,
   };
   if (direct[field]) return direct[field];
   if (SECTION_FIELDS[field]) {
@@ -85,7 +88,24 @@ function validateExpression(expression: PqlExpression): void {
 
 export function validatePql(ast: PqlQuery): void {
   if (ast.limit < 1 || ast.limit > 100) throw new AppError(400, 'PQL_LIMIT', 'LIMIT must be between 1 and 100.', { location: ast.location });
-  if (ast.where) validateExpression(ast.where);
+  if (ast.where) {
+    let predicateCount = 0;
+    const countPredicates = (expression: PqlExpression): void => {
+      if (expression.kind === 'predicate') {
+        predicateCount += 1;
+        return;
+      }
+      countPredicates(expression.left);
+      countPredicates(expression.right);
+    };
+    countPredicates(ast.where);
+    if (predicateCount > MAX_PQL_PREDICATES) {
+      throw new AppError(400, 'PQL_COMPLEXITY', `PQL supports at most ${MAX_PQL_PREDICATES} predicates.`, {
+        location: ast.where.location,
+      });
+    }
+    validateExpression(ast.where);
+  }
   if (ast.sort && !['title', 'year', 'relevance'].includes(ast.sort.field)) {
     throw new AppError(400, 'PQL_SORT_FIELD', 'SORT BY supports title, year, or relevance.', { location: ast.sort.location });
   }
@@ -118,9 +138,11 @@ function compileExpression(expression: PqlExpression): { sql: string; parameters
       sql: `t.id IN (SELECT thesis_id FROM thesis_fts WHERE thesis_fts MATCH ?)`,
       parameters: [query],
       scores: [{
-        sql: `coalesce((SELECT -bm25(thesis_fts, 0, 5, 2, 4, 2, 2, 2, 2, 2, 4, 4, 4, 1)
+        sql: `coalesce((SELECT -bm25(thesis_fts, 0, 0, 0, 0, 0, 0, 0, 5, 4, 4, 2, 1)
                         FROM thesis_fts
-                        WHERE thesis_id = t.id AND thesis_fts MATCH ? LIMIT 1), 0)`,
+                        WHERE thesis_id = t.id AND thesis_fts MATCH ?
+                        ORDER BY bm25(thesis_fts, 0, 0, 0, 0, 0, 0, 0, 5, 4, 4, 2, 1)
+                        LIMIT 1), 0)`,
         parameter: query,
       }],
     };

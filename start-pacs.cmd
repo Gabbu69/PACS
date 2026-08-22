@@ -43,7 +43,7 @@ echo [PACS] Starting offline research desk at http://127.0.0.1:4317
 echo [PACS] Keep this window open. Press Ctrl+C to stop PACS.
 echo.
 
-start "" powershell.exe -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 2; Start-Process 'http://127.0.0.1:4317'"
+start "" powershell.exe -NoProfile -WindowStyle Hidden -Command "$pacsDeadline=(Get-Date).AddSeconds(60); do { try { $pacsResponse=Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://127.0.0.1:4317/api/v1/health'; if ($pacsResponse.StatusCode -eq 200) { Start-Process 'http://127.0.0.1:4317'; exit 0 } } catch { }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $pacsDeadline); exit 1"
 node "dist\server\server\index.js"
 set "PACS_EXIT=%ERRORLEVEL%"
 

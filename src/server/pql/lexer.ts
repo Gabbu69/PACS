@@ -49,6 +49,8 @@ const KEYWORDS = new Map<string, TokenType>([
   ['LIMIT', 'LIMIT'],
 ]);
 
+export const MAX_PQL_TOKENS = 256;
+
 export function lexPql(source: string): Token[] {
   if (source.length > 10_000) throw new AppError(413, 'PQL_TOO_LARGE', 'PQL input exceeds 10,000 characters.');
   const tokens: Token[] = [];
@@ -70,6 +72,11 @@ export function lexPql(source: string): Token[] {
     return character;
   };
   const add = (type: TokenType, start: number, startLine: number, startColumn: number, value?: string | number): void => {
+    if (tokens.length >= MAX_PQL_TOKENS) {
+      throw new AppError(400, 'PQL_COMPLEXITY', `PQL supports at most ${MAX_PQL_TOKENS} tokens.`, {
+        location: location(start, startLine, startColumn, Math.max(1, offset - start)),
+      });
+    }
     tokens.push({ type, lexeme: source.slice(start, offset), value, location: location(start, startLine, startColumn, offset - start) });
   };
 

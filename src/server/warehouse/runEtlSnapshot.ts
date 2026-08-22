@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { AnalyticsData, EtlRunData } from '../../shared/api.js';
+import type { AnalyticsData, EtlRunData, EtlRunDetail, EtlRunSummary } from '../../shared/api.js';
 import { CORPUS_KINDS, type CorpusKind, type SectionKind } from '../../shared/domain.js';
 import { getCorpusRevision, markDerivedRevision, writeAuditEvent } from '../audit.js';
 import type { DatabaseManager } from '../db/index.js';
@@ -450,4 +450,67 @@ export function getAnalytics(
     qualityChecks,
     insufficientReasons,
   };
+}
+
+export function listEtlRuns(
+  manager: DatabaseManager,
+  corpusKind: CorpusKind = 'real',
+  limit = 20,
+): EtlRunSummary[] {
+  if (!CORPUS_KINDS.includes(corpusKind)) throw new AppError(400, 'INVALID_CORPUS', 'Choose real or synthetic corpus.');
+  return manager.warehouse
+    .prepare(
+      `SELECT r.id, r.source_revision AS sourceRevision, r.corpus_kind AS corpusKind,
+              r.status, r.started_at AS startedAt, r.completed_at AS completedAt,
+              r.thesis_count AS thesisCount, r.checksum, r.error_message AS errorMessage,
+              coalesce(sum(CASE WHEN i.outcome = 'loaded' THEN 1 ELSE 0 END), 0) AS loadedCount,
+              coalesce(sum(CASE WHEN i.outcome = 'skipped' THEN 1 ELSE 0 END), 0) AS skippedCount,
+              (SELECT count(*) FROM etl_quality_checks q
+               WHERE q.etl_run_id = r.id AND q.passed = 0) AS failedCheckCount
+       FROM etl_runs r LEFT JOIN etl_run_items i ON i.etl_run_id = r.id
+       WHERE r.corpus_kind = ?
+       GROUP BY r.id
+       ORDER BY r.started_at DESC, r.id DESC LIMIT ?`,
+    )
+    .all(corpusKind, Math.min(100, Math.max(1, limit))) as unknown as EtlRunSummary[];
+}
+
+export function getEtlRun(manager: DatabaseManager, runId: string): EtlRunDetail {
+  const summary = manager.warehouse
+    .prepare(
+      `SELECT r.id, r.source_revision AS sourceRevision, r.corpus_kind AS corpusKind,
+              r.status, r.started_at AS startedAt, r.completed_at AS completedAt,
+              r.thesis_count AS thesisCount, r.checksum, r.error_message AS errorMessage,
+              coalesce(sum(CASE WHEN i.outcome = 'loaded' THEN 1 ELSE 0 END), 0) AS loadedCount,
+              coalesce(sum(CASE WHEN i.outcome = 'skipped' THEN 1 ELSE 0 END), 0) AS skippedCount,
+              (SELECT count(*) FROM etl_quality_checks q
+               WHERE q.etl_run_id = r.id AND q.passed = 0) AS failedCheckCount,
+              (SELECT id FROM warehouse_snapshots s WHERE s.etl_run_id = r.id) AS snapshotId
+       FROM etl_runs r LEFT JOIN etl_run_items i ON i.etl_run_id = r.id
+       WHERE r.id = ? GROUP BY r.id`,
+    )
+    .get(runId) as (EtlRunSummary & { snapshotId: string | null }) | undefined;
+  if (!summary) throw new AppError(404, 'ETL_RUN_NOT_FOUND', 'The ETL run was not found.');
+  const items = manager.warehouse
+    .prepare(
+      `SELECT source_thesis_id AS thesisId, outcome, reason, source_checksum AS sourceChecksum
+       FROM etl_run_items WHERE etl_run_id = ? ORDER BY outcome, source_thesis_id`,
+    )
+    .all(runId) as unknown as EtlRunDetail['items'];
+  const qualityChecks = (
+    manager.warehouse
+      .prepare(
+        `SELECT check_name AS name, passed, expected_value AS expected,
+                actual_value AS actual, details
+         FROM etl_quality_checks WHERE etl_run_id = ? ORDER BY created_at, name`,
+      )
+      .all(runId) as unknown as Array<{
+      name: string;
+      passed: number;
+      expected: string | null;
+      actual: string | null;
+      details: string | null;
+    }>
+  ).map((check) => ({ ...check, passed: check.passed === 1 }));
+  return { ...summary, items, qualityChecks };
 }

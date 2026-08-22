@@ -18,8 +18,9 @@
   --paper-150: #f4f6f8;
   --paper-200: #edf2f2;
   --paper-300: #d9e1e4;
+  --border: var(--paper-300);
   --teal-800: #316f69;
-  --teal-700: #4b9188;
+  --teal-700: #2f756e;
   --teal-600: #78b6ad;
   --teal-200: #b9d8d3;
   --teal-100: #d7e9e6;
@@ -100,7 +101,7 @@ canvas {
 }
 
 :focus-visible {
-  outline: 3px solid rgba(75, 145, 136, 0.48);
+  outline: 3px solid var(--teal-800);
   outline-offset: 3px;
 }
 
@@ -2285,6 +2286,7 @@ kbd {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
+  min-height: 44px;
   padding: 10px;
   color: var(--ink-700);
   font-size: 10px;
@@ -4816,7 +4818,7 @@ kbd {
 }
 
 .evidence-stage-card .text-button {
-  min-height: 30px;
+  min-height: 44px;
 }
 
 .evidence-stage-card .boundary-note {

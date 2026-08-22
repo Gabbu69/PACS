@@ -266,6 +266,24 @@ export function listTheses(
     where.push('year = ?');
     parameters.push(query.year);
   }
+  if (query.program?.trim()) {
+    where.push(`lower(coalesce(program, '')) LIKE lower(?) ESCAPE '\\'`);
+    parameters.push(`%${query.program.trim().replace(/[\\%_]/g, '\\$&')}%`);
+  }
+  for (const [kind, value] of [
+    ['topic', query.topic],
+    ['method', query.method],
+    ['technology', query.technology],
+  ] as const) {
+    if (value?.trim()) {
+      where.push(`EXISTS (
+        SELECT 1 FROM thesis_concepts tc JOIN concepts c ON c.id = tc.concept_id
+        WHERE tc.thesis_id = theses.id AND tc.review_state = 'verified'
+          AND c.concept_type = ? AND lower(c.label) = lower(?)
+      )`);
+      parameters.push(kind, value.trim());
+    }
+  }
   if (query.query?.trim()) {
     where.push(`(
       lower(coalesce(title, '')) LIKE lower(?) ESCAPE '\\' OR
@@ -648,13 +666,41 @@ export function verifyThesis(
     const now = new Date().toISOString();
     if (input.sectionIds?.length) {
       for (const sectionId of new Set(input.sectionIds)) {
+        const section = database
+          .prepare(
+            `SELECT source_page_start AS pageStart, source_page_end AS pageEnd
+             FROM research_sections
+             WHERE id = ? AND thesis_id = ? AND length(trim(content)) > 0`,
+          )
+          .get(sectionId, thesisId) as { pageStart: number | null; pageEnd: number | null } | undefined;
+        if (!section) throw new AppError(404, 'SECTION_NOT_FOUND', 'A selected section was not found.');
+        if (section.pageStart === null || section.pageEnd === null) {
+          throw new AppError(
+            422,
+            'SECTION_PAGE_REQUIRED',
+            'A structured section requires a source page or page range before verification.',
+          );
+        }
+        const pageCount = before.sourceFile?.pageCount ?? 0;
+        if (
+          section.pageStart < 1 ||
+          section.pageEnd < section.pageStart ||
+          pageCount < 1 ||
+          section.pageEnd > pageCount
+        ) {
+          throw new AppError(
+            422,
+            'SECTION_PAGE_INVALID',
+            `The section page range must be within the source PDF's ${pageCount} pages.`,
+          );
+        }
         const result = database
           .prepare(
             `UPDATE research_sections SET review_state = 'verified', verified_at = ?, updated_at = ?
              WHERE id = ? AND thesis_id = ? AND length(trim(content)) > 0`,
           )
           .run(now, now, sectionId, thesisId);
-        if (result.changes === 0) throw new AppError(404, 'SECTION_NOT_FOUND', 'A selected section was not found.');
+        if (result.changes === 0) throw new AppError(409, 'SECTION_VERIFY_FAILED', 'The section could not be verified.');
       }
     }
     if (input.approvedPageNumbers?.length) {

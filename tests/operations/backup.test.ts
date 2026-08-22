@@ -28,7 +28,10 @@ describe('portable corpus backups', () => {
       format: 'pacs-backup-v1',
       schemaVersion: 1,
       sourceRevision: summary.sourceRevision,
+      applicationVersion: '1.0.0',
     });
+    expect(manifest.migrationFingerprints?.operational.every((migration) => migration.sha256)).toBe(true);
+    expect(manifest.migrationFingerprints?.warehouse.every((migration) => migration.sha256)).toBe(true);
     expect(manifest.files.map((file) => file.path)).toEqual([
       'data/pacs.db',
       'data/pacs_warehouse.db',
@@ -44,7 +47,7 @@ describe('portable corpus backups', () => {
     expect(await listBackups(pacs.databases)).toEqual([summary]);
   });
 
-  it('rejects a changed payload and hides the invalid backup from restore choices', async () => {
+  it('rejects a changed payload and exposes a safe failed state in the ledger', async () => {
     const pacs = createTestPacs();
     const summary = await backupCorpus(pacs.databases);
     const backupRoot = path.join(pacs.backupDir, summary.relativePath);
@@ -54,7 +57,13 @@ describe('portable corpus backups', () => {
       code: 'BACKUP_SIZE_MISMATCH',
       status: 422,
     });
-    expect(await listBackups(pacs.databases)).toEqual([]);
+    expect(await listBackups(pacs.databases)).toEqual([
+      expect.objectContaining({
+        id: summary.id,
+        status: 'failed',
+        failureReason: expect.stringMatching(/wrong size/i),
+      }),
+    ]);
   });
 
   it('rejects manifest traversal before resolving a payload path', async () => {

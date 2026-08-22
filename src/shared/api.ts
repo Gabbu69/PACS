@@ -46,6 +46,10 @@ export interface ThesisListQuery {
   reviewState?: ReviewState;
   corpusKind?: CorpusKind | 'all';
   year?: number;
+  program?: string;
+  topic?: string;
+  method?: string;
+  technology?: string;
   page?: number;
   pageSize?: number;
   limit?: number;
@@ -246,6 +250,69 @@ export interface EtlRunData {
   reused: boolean;
 }
 
+export interface EtlRunSummary {
+  id: string;
+  sourceRevision: number;
+  corpusKind: CorpusKind;
+  status: 'running' | 'completed' | 'failed';
+  startedAt: string;
+  completedAt: string | null;
+  thesisCount: number | null;
+  checksum: string | null;
+  errorMessage: string | null;
+  loadedCount: number;
+  skippedCount: number;
+  failedCheckCount: number;
+}
+
+export interface EtlRunDetail extends EtlRunSummary {
+  snapshotId: string | null;
+  items: Array<{
+    thesisId: string;
+    outcome: 'loaded' | 'skipped' | 'failed';
+    reason: string | null;
+    sourceChecksum: string | null;
+  }>;
+  qualityChecks: Array<{
+    name: string;
+    passed: boolean;
+    expected: string | null;
+    actual: string | null;
+    details: string | null;
+  }>;
+}
+
+export interface EvaluationJudgmentSet {
+  corpusKind: CorpusKind;
+  corpusRevision: number;
+  searchQueries: Array<{
+    id: string;
+    query: string;
+    relevantThesisIds: string[];
+  }>;
+  relatedPairs: Array<{
+    leftThesisId: string;
+    rightThesisId: string;
+    relevant: boolean;
+  }>;
+}
+
+export interface EvaluationRunSummary {
+  id: string;
+  commitSha: string;
+  corpusManifestSha256: string;
+  corpusKind: CorpusKind;
+  corpusRevision: number;
+  algorithmVersions: Record<string, string>;
+  metrics: Record<'p1' | 'p3' | 'p5' | 'p10', {
+    relevant: number;
+    examined: number;
+    value: number | null;
+  }>;
+  artifactPaths: string[];
+  createdAt: string;
+}
+
 export interface PqlExecuteInput {
   query: string;
   explain?: boolean;
@@ -277,6 +344,10 @@ export interface BackupSummary {
   relativePath: string;
   fileCount: number;
   totalBytes: number;
+  status?: 'verified' | 'failed';
+  manifestHash?: string;
+  failureReason?: string;
+  applicationVersion?: string;
 }
 
 export interface SettingsData {

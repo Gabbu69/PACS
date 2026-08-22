@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -13,7 +13,7 @@ import {
   Route,
   TableProperties,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   DataMarker,
   DataStateBanner,
@@ -32,6 +32,8 @@ import { formatDate, formatPercent } from '../lib/format';
 import type {
   AnalyticsData,
   ContinuitySignal,
+  EtlRunDetail,
+  EtlRunSummary,
   FrequencyDatum,
 } from '../lib/types';
 import { useRemoteData } from '../hooks/useRemoteData';
@@ -39,11 +41,13 @@ import { useRemoteData } from '../hooks/useRemoteData';
 interface AnalyticsDeskData {
   analytics: AnalyticsData;
   continuity: ContinuitySignal[];
+  etlRuns: EtlRunSummary[];
 }
 
 const demoDesk: AnalyticsDeskData = {
   analytics: demoAnalytics,
   continuity: demoContinuitySignals,
+  etlRuns: [],
 };
 
 const dimensionLabels = {
@@ -101,15 +105,19 @@ function TrendFigure({ rows }: { rows: Array<{ year: number; count: number }> })
 }
 
 export default function AnalyticsContinuityPage() {
+  const location = useLocation();
+  const dimensionTabs = useRef<Array<HTMLButtonElement | null>>([]);
   const remote = useRemoteData<AnalyticsDeskData>({
     load: async (signal) => {
-      const [analytics, continuity] = await Promise.all([
+      const [analytics, continuity, etlRuns] = await Promise.all([
         api.getAnalytics(signal),
         api.getContinuity(signal),
+        api.getEtlRuns(signal),
       ]);
       return {
         analytics,
         continuity: Array.isArray(continuity) ? continuity : [],
+        etlRuns,
       };
     },
     demo: demoDesk,
@@ -118,12 +126,52 @@ export default function AnalyticsContinuityPage() {
   const [dimension, setDimension] = useState<Dimension>('keywords');
   const [etlState, setEtlState] = useState<'idle' | 'working' | 'success' | 'error'>('idle');
   const [etlMessage, setEtlMessage] = useState<string | null>(null);
+  const [selectedRun, setSelectedRun] = useState<EtlRunDetail | null>(null);
+  const [visibleCooccurrences, setVisibleCooccurrences] = useState(8);
+  const [visibleContinuity, setVisibleContinuity] = useState(6);
   const data = remote.data;
   const analytics = data?.analytics;
 
   const frequencyRows = useMemo(() => {
     return analytics?.frequencies?.[dimension] ?? [];
   }, [analytics?.frequencies, dimension]);
+
+  useEffect(() => {
+    if (remote.state === 'loading' || !location.hash) return;
+    const target = document.getElementById(location.hash.slice(1));
+    if (!target) return;
+    requestAnimationFrame(() => {
+      target.scrollIntoView({ block: 'start' });
+      target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
+    });
+  }, [location.hash, remote.state]);
+
+  const moveDimensionTab = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const keys = Object.keys(dimensionLabels) as Dimension[];
+    const target = event.key === 'ArrowRight'
+      ? (index + 1) % keys.length
+      : event.key === 'ArrowLeft'
+        ? (index - 1 + keys.length) % keys.length
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? keys.length - 1
+            : null;
+    if (target === null) return;
+    event.preventDefault();
+    setDimension(keys[target]!);
+    dimensionTabs.current[target]?.focus();
+  };
+
+  const openEtlRun = async (runId: string) => {
+    try {
+      setSelectedRun(await api.getEtlRun(runId));
+    } catch (error) {
+      setEtlState('error');
+      setEtlMessage(error instanceof Error ? error.message : 'The ETL ledger entry could not be opened.');
+    }
+  };
 
   const runEtl = async () => {
     setEtlState('working');
@@ -172,6 +220,14 @@ export default function AnalyticsContinuityPage() {
       />
 
       <DataStateBanner state={remote.state} error={remote.error} onRetry={remote.reload} />
+
+      <nav className="analytics-section-nav" aria-label="Analytics sections">
+        <a href="#frequencies">Frequencies</a>
+        <a href="#trends">Trends</a>
+        <a href="#cooccurrences">Co-occurrence</a>
+        <a href="#etl-ledger">ETL ledger</a>
+        <a href="#continuity">Continuity</a>
+      </nav>
 
       {etlMessage ? (
         <div
@@ -232,6 +288,7 @@ export default function AnalyticsContinuityPage() {
 
           <div className="analytics-grid analytics-grid--main">
             <Panel
+              id="frequencies"
               className="frequency-panel"
               eyebrow="Verified concepts"
               title="Recurring verified concepts"
@@ -241,28 +298,34 @@ export default function AnalyticsContinuityPage() {
                 {(Object.keys(dimensionLabels) as Dimension[]).map((key) => (
                   <button
                     key={key}
+                    ref={(element) => { dimensionTabs.current[(Object.keys(dimensionLabels) as Dimension[]).indexOf(key)] = element; }}
                     type="button"
                     role="tab"
                     aria-selected={dimension === key}
+                    aria-controls="dimension-panel"
+                    tabIndex={dimension === key ? 0 : -1}
                     className={cx(dimension === key && 'is-active')}
                     onClick={() => setDimension(key)}
+                    onKeyDown={(event) => moveDimensionTab(event, (Object.keys(dimensionLabels) as Dimension[]).indexOf(key))}
                   >
                     {dimensionLabels[key]}
                   </button>
                 ))}
               </div>
-              {frequencyRows.length ? (
-                <FrequencyLedger rows={frequencyRows} />
-              ) : (
-                <EmptyState
-                  kind="insufficient"
-                  title={`No verified ${dimensionLabels[dimension].toLowerCase()}`}
-                  detail="The analytical mart does not invent dimension values merely to complete a chart."
-                />
-              )}
+              <div id="dimension-panel" role="tabpanel" tabIndex={0}>
+                {frequencyRows.length ? (
+                  <FrequencyLedger rows={frequencyRows} />
+                ) : (
+                  <EmptyState
+                    kind="insufficient"
+                    title={`No verified ${dimensionLabels[dimension].toLowerCase()}`}
+                    detail="The analytical mart does not invent dimension values merely to complete a chart."
+                  />
+                )}
+              </div>
             </Panel>
 
-            <Panel eyebrow="Year coverage" title="Corpus coverage by year" action={<BarChart3 aria-hidden="true" />}>
+            <Panel id="trends" eyebrow="Year coverage" title="Corpus coverage by year" action={<BarChart3 aria-hidden="true" />}>
               {analytics.trends?.length && analytics.trends.length > 1 ? (
                 <TrendFigure rows={analytics.trends} />
               ) : (
@@ -276,10 +339,10 @@ export default function AnalyticsContinuityPage() {
           </div>
 
           <div className="analytics-grid analytics-grid--secondary">
-            <Panel eyebrow="Concept relationships" title="Co-occurring concepts" action={<GitMerge aria-hidden="true" />}>
+            <Panel id="cooccurrences" eyebrow="Concept relationships" title="Co-occurring concepts" action={<GitMerge aria-hidden="true" />}>
               {analytics.cooccurrences?.length ? (
                 <div className="cooccurrence-list">
-                  {analytics.cooccurrences.map((item, index) => (
+                  {analytics.cooccurrences.slice(0, visibleCooccurrences).map((item, index) => (
                     <article key={`${item.left}-${item.right}`}>
                       <span>{String(index + 1).padStart(2, '0')}</span>
                       <div>
@@ -290,6 +353,11 @@ export default function AnalyticsContinuityPage() {
                       <small>{item.count} shared {item.count === 1 ? 'thesis' : 'theses'}</small>
                     </article>
                   ))}
+                  {analytics.cooccurrences.length > visibleCooccurrences ? (
+                    <button className="button button--secondary" type="button" onClick={() => setVisibleCooccurrences((value) => value + 8)}>
+                      Show 8 more pairs
+                    </button>
+                  ) : null}
                 </div>
               ) : (
                 <EmptyState
@@ -321,6 +389,50 @@ export default function AnalyticsContinuityPage() {
               )}
             </Panel>
           </div>
+
+          <Panel id="etl-ledger" eyebrow="ETL evidence ledger" title="Snapshot run history" action={<Database aria-hidden="true" />}>
+            {data.etlRuns.length ? (
+              <div className="etl-ledger">
+                <div className="etl-ledger__runs" role="list" aria-label="ETL runs">
+                  {data.etlRuns.map((run) => (
+                    <button key={run.id} type="button" role="listitem" className={cx(selectedRun?.id === run.id && 'is-active')} onClick={() => void openEtlRun(run.id)}>
+                      <span><strong>Revision {run.sourceRevision}</strong><small>{formatDate(run.startedAt)}</small></span>
+                      <span>{run.loadedCount} loaded · {run.skippedCount} skipped</span>
+                      <QualityMark status={run.status === 'completed' && run.failedCheckCount === 0 ? 'passed' : run.status === 'failed' ? 'failed' : 'warning'} label={run.status} />
+                    </button>
+                  ))}
+                </div>
+                <div className="etl-ledger__detail" aria-live="polite">
+                  {selectedRun ? (
+                    <>
+                      <dl className="technical-ledger">
+                        <div><dt>Run</dt><dd><code>{selectedRun.id}</code></dd></div>
+                        <div><dt>Snapshot</dt><dd><code>{selectedRun.snapshotId ?? 'Not published'}</code></dd></div>
+                        <div><dt>Checksum</dt><dd><code>{selectedRun.checksum ?? 'Unavailable'}</code></dd></div>
+                        <div><dt>Status</dt><dd>{selectedRun.status}</dd></div>
+                      </dl>
+                      <div className="quality-list">
+                        {selectedRun.qualityChecks.map((check) => (
+                          <QualityMark key={check.name} status={check.passed ? 'passed' : 'failed'} label={check.name.replaceAll('_', ' ')} detail={check.details ?? `Expected ${check.expected ?? 'not recorded'}; actual ${check.actual ?? 'not recorded'}.`} />
+                        ))}
+                      </div>
+                      {selectedRun.items.filter((item) => item.outcome !== 'loaded').length ? (
+                        <ul className="plain-list">
+                          {selectedRun.items.filter((item) => item.outcome !== 'loaded').map((item) => (
+                            <li key={item.thesisId}><code>{item.thesisId}</code> — {item.reason ?? item.outcome}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p>Select a run to inspect its checksum, reconciliation checks, and skipped-record reasons.</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <EmptyState kind="insufficient" title="No ETL history yet" detail="Run the first analytical refresh to create a versioned ledger entry." />
+            )}
+          </Panel>
 
           {analytics.insufficientReasons?.length ? (
             <aside className="insufficiency-ledger">
@@ -355,7 +467,7 @@ export default function AnalyticsContinuityPage() {
 
             {data?.continuity.length ? (
               <div className="continuity-cards">
-                {data.continuity.map((signal, index) => (
+                {data.continuity.slice(0, visibleContinuity).map((signal, index) => (
                   <article className="continuity-card" key={signal.id}>
                     <div className="continuity-card__number">Thread {String(index + 1).padStart(2, '0')}</div>
                     <div className="continuity-card__head">
@@ -368,6 +480,12 @@ export default function AnalyticsContinuityPage() {
                     </div>
                     <h3>{signal.label}</h3>
                     <p>{signal.detail}</p>
+                    {signal.explanation ? <p className="continuity-card__explanation">{signal.explanation}</p> : null}
+                    <div className="tag-row">
+                      {signal.phraseKind ? <span className="tag">{signal.phraseKind}</span> : null}
+                      {typeof signal.documentFrequency === 'number' ? <span className="tag">{signal.documentFrequency} theses</span> : null}
+                      {signal.algorithmVersion ? <span className="tag"><code>{signal.algorithmVersion}</code></span> : null}
+                    </div>
                     <div className="continuity-card__evidence">
                       {signal.evidence.map((evidence, evidenceIndex) => (
                         <div key={`${signal.id}-${evidenceIndex}`}>
@@ -386,6 +504,11 @@ export default function AnalyticsContinuityPage() {
                     </div>
                   </article>
                 ))}
+                {data.continuity.length > visibleContinuity ? (
+                  <button className="button button--secondary" type="button" onClick={() => setVisibleContinuity((value) => value + 6)}>
+                    Show 6 more candidates
+                  </button>
+                ) : null}
               </div>
             ) : (
               <Panel>

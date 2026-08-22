@@ -115,7 +115,9 @@ Errors return a stable code, user-facing message, and source location (`offset`,
 | Parser | `PQL_SYNTAX`, `PQL_OPERATOR`, `PQL_LITERAL`, `PQL_LIMIT` |
 | Semantics | `PQL_FIELD`, `PQL_TYPE`, `PQL_OPERATOR_TYPE`, `PQL_MATCHES_FIELD`, `PQL_SORT_FIELD`, `PQL_RELEVANCE`, `PQL_LIMIT` |
 
-Input is capped at 10,000 characters before tokenization. Invalid queries fail without partial execution. The PQL console may show the AST and a redacted plan shape for teaching/defense, but it must never expose or accept executable SQL.
+Input is capped at 10,000 characters before tokenization, 256 tokens, 32 predicates, and 12 nested groups. Complexity violations return `PQL_COMPLEXITY`; invalid queries fail without partial execution. The PQL console may show the AST and a redacted plan shape for teaching/defense, but it must never expose or accept executable SQL.
+
+The local Saved Query Library stores only a validated name and PQL source text. Loading a saved query always runs it through the complete compiler/interpreter pipeline again; no SQL plan is stored or trusted.
 
 ## Compiler/interpreter contribution
 

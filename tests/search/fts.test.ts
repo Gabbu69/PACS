@@ -111,6 +111,15 @@ describe('verified-only FTS5 index', () => {
       reviewState: 'verified',
     });
     insertSourcePages(database, 'visible');
+    database
+      .prepare('INSERT INTO keywords(id, label, normalized_label) VALUES (?, ?, ?)')
+      .run('keyword-visible', 'Precision evaluation', 'precision evaluation');
+    database
+      .prepare(
+        `INSERT INTO thesis_keywords(thesis_id, keyword_id, provenance, review_state)
+         VALUES ('visible', 'keyword-visible', 'manual', 'verified')`,
+      )
+      .run();
     bumpCorpusRevision(database);
 
     expect(repairFts(database)).toEqual({ indexed: 1, sourceRevision: 1 });
@@ -126,6 +135,29 @@ describe('verified-only FTS5 index', () => {
     expect(structured.items[0]?.evidence).toEqual([
       { matchedField: 'abstract', section: 'abstract', pageStart: 1, pageEnd: 1 },
     ]);
+    expect(structured.items[0]?.evidenceRef).toMatchObject({
+      type: 'section',
+      id: 'verified-section',
+      section: 'abstract',
+      pageStart: 1,
+    });
+    expect(structured.items[0]?.matchedTerms).toEqual(['visiblephrase']);
+
+    const keywordOnly = searchVerified(database, {
+      query: 'precision evaluation',
+      corpusKind: 'synthetic',
+    });
+    expect(keywordOnly.items[0]?.evidenceRef).toMatchObject({
+      type: 'keyword',
+      id: 'keyword:keyword-visible',
+    });
+    expect(keywordOnly.items[0]?.matchedField).toBe('keyword');
+
+    const phrase = searchVerified(database, {
+      query: '"traceable evidence"',
+      corpusKind: 'synthetic',
+    });
+    expect(phrase.items[0]?.evidenceRef.id).toBe('verified-section');
 
     expect(
       searchVerified(database, { query: 'hiddenphrase', corpusKind: 'synthetic' }),

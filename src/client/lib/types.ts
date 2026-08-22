@@ -35,6 +35,65 @@ export interface ThesisSummary {
   methods?: string[];
   technologies?: string[];
   updatedAt?: string | null;
+  revision?: number | null;
+  matchedField?: string | null;
+  matchedTerms?: string[];
+  corpusRevision?: number | null;
+  evidenceRef?: {
+    type: 'metadata' | 'keyword' | 'concept' | 'section' | 'page';
+    id: string;
+    section?: string | null;
+    pageStart?: number | null;
+    pageEnd?: number | null;
+  } | null;
+}
+
+export interface PaginationInfo {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  corpusRevision: number | null;
+}
+
+export interface ThesisPage {
+  items: ThesisSummary[];
+  meta: PaginationInfo;
+}
+
+export interface SearchFacets {
+  years: number[];
+  programs: string[];
+  topics: string[];
+  methods: string[];
+  technologies: string[];
+}
+
+export interface EvaluationJudgmentSet {
+  corpusKind: 'real' | 'synthetic';
+  corpusRevision: number;
+  searchQueries: Array<{ id: string; query: string; relevantThesisIds: string[] }>;
+  relatedPairs: Array<{
+    leftThesisId: string;
+    rightThesisId: string;
+    relevant: boolean;
+  }>;
+}
+
+export interface EvaluationRunSummary {
+  id: string;
+  commitSha: string;
+  corpusManifestSha256: string;
+  corpusKind: 'real' | 'synthetic';
+  corpusRevision: number;
+  algorithmVersions: Record<string, string>;
+  metrics: Record<'p1' | 'p3' | 'p5' | 'p10', {
+    relevant: number;
+    examined: number;
+    value: number | null;
+  }>;
+  artifactPaths: string[];
+  createdAt: string;
 }
 
 export interface ThesisSection {
@@ -71,6 +130,14 @@ export interface ReviewSourcePage {
 export interface ReviewWorkspaceData {
   thesis: ThesisDetail;
   pages: ReviewSourcePage[];
+  verificationHistory: Array<{
+    id: string;
+    action: string;
+    thesisRevision: number;
+    reviewer: string | null;
+    note: string | null;
+    createdAt: string;
+  }>;
 }
 
 export interface RevisionStatus {
@@ -158,12 +225,50 @@ export interface AnalyticsData {
   insufficientReasons?: string[];
 }
 
+export interface EtlRunSummary {
+  id: string;
+  sourceRevision: number;
+  corpusKind: 'real' | 'synthetic';
+  status: 'running' | 'completed' | 'failed';
+  startedAt: string;
+  completedAt: string | null;
+  thesisCount: number | null;
+  checksum: string | null;
+  errorMessage: string | null;
+  loadedCount: number;
+  skippedCount: number;
+  failedCheckCount: number;
+}
+
+export interface EtlRunDetail extends EtlRunSummary {
+  snapshotId: string | null;
+  items: Array<{
+    thesisId: string;
+    outcome: 'loaded' | 'skipped' | 'failed';
+    reason: string | null;
+    sourceChecksum: string | null;
+  }>;
+  qualityChecks: Array<{
+    name: string;
+    passed: boolean;
+    expected: string | null;
+    actual: string | null;
+    details: string | null;
+  }>;
+}
+
 export interface ContinuitySignal {
   id: string;
   label: string;
   detail: string;
   strength?: number | null;
   kind?: 'limitation' | 'recommendation' | 'theme' | 'unknown';
+  runId?: string | null;
+  algorithmVersion?: string | null;
+  score?: number | null;
+  documentFrequency?: number | null;
+  phraseKind?: 'unigram' | 'bigram' | 'trigram' | 'unknown';
+  explanation?: string | null;
   evidence: Array<EvidenceRef & { thesisId?: string; thesisTitle?: string }>;
 }
 
@@ -195,6 +300,14 @@ export interface PqlResult {
   limitedTo?: number | null;
 }
 
+export interface SavedPqlQuery {
+  id: string;
+  name: string;
+  queryText: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface SystemSettings {
   corpusKind?: CorpusKind;
   corpusLabel?: string;
@@ -216,6 +329,8 @@ export interface BackupRecord {
   status?: 'verified' | 'failed' | 'creating' | 'unknown';
   manifestHash?: string | null;
   location?: string | null;
+  failureReason?: string | null;
+  applicationVersion?: string | null;
 }
 
 export interface SystemStatus {

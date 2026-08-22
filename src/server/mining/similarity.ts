@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CompareData } from '../../shared/api.js';
 import type {
@@ -29,6 +29,14 @@ const STOP_WORDS = new Set([
 
 export const MINING_TOKENIZER_VERSION = 'unicode-en-fil-v1';
 export const SIMILARITY_ALGORITHM_VERSION = 'tfidf_cosine_v1';
+export const CONTINUITY_ALGORITHM_VERSION = 'continuity_phrases_v2';
+
+const CONTINUITY_BOILERPLATE = new Set([
+  'analysis', 'based', 'conducted', 'data', 'development', 'findings', 'future', 'further',
+  'implementation', 'information', 'limitation', 'limitations', 'recommend', 'recommended',
+  'recommendation', 'recommendations', 'research', 'researchers', 'respondents', 'results',
+  'study', 'system', 'systems',
+]);
 
 export interface SimilarityMiningRun {
   runId: string;
@@ -271,8 +279,9 @@ export function compareTheses(database: DatabaseSync, thesisIds: string[]): Comp
   }
   const corpusKinds = new Set(details.map((thesis) => thesis.corpusKind));
   if (corpusKinds.size !== 1) throw new AppError(422, 'CORPUS_MIXING_BLOCKED', 'Real and synthetic corpora cannot be compared together.');
-  const documents = verifiedDocumentRows(database, details[0]!.corpusKind).filter((doc) => ids.includes(doc.id));
-  const model = buildTfIdfVectors(documents);
+  const corpusDocuments = verifiedDocumentRows(database, details[0]!.corpusKind);
+  const documents = corpusDocuments.filter((doc) => ids.includes(doc.id));
+  const model = buildTfIdfVectors(corpusDocuments);
   const pairs: CompareData['pairs'] = [];
   for (let leftIndex = 0; leftIndex < ids.length; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < ids.length; rightIndex += 1) {
@@ -307,12 +316,27 @@ export function findContinuitySignals(
 ): ContinuitySignal[] {
   const corpusKind = options.corpusKind ?? 'real';
   if (!CORPUS_KINDS.includes(corpusKind)) throw new AppError(400, 'INVALID_CORPUS', 'Choose real or synthetic corpus.');
+  return computeContinuitySignals(
+    database,
+    corpusKind,
+    Math.min(100, Math.max(1, options.limit ?? 20)),
+    `live-${getCorpusRevision(database)}`,
+  );
+}
+
+function computeContinuitySignals(
+  database: DatabaseSync,
+  corpusKind: CorpusKind,
+  limit: number,
+  runId: string,
+): ContinuitySignal[] {
   const sections = database
     .prepare(
       `SELECT rs.thesis_id, t.title, rs.kind, rs.content, rs.source_page_start, rs.source_page_end
        FROM research_sections rs JOIN theses t ON t.id = rs.thesis_id
        WHERE t.status = 'verified' AND t.review_state = 'verified' AND t.corpus_kind = ?
          AND rs.review_state = 'verified' AND rs.kind IN ('limitations', 'recommendations')
+         AND rs.source_page_start IS NOT NULL AND rs.source_page_end IS NOT NULL
        ORDER BY rs.thesis_id, rs.kind`,
     )
     .all(corpusKind) as unknown as Array<{
@@ -323,24 +347,52 @@ export function findContinuitySignals(
     source_page_start: number | null;
     source_page_end: number | null;
   }>;
-  const byTerm = new Map<string, Map<string, (typeof sections)[number]>>();
+  const thesisCount = new Set(sections.map((section) => section.thesis_id)).size;
+  const byTerm = new Map<
+    string,
+    { kind: 'unigram' | 'bigram' | 'trigram'; theses: Map<string, (typeof sections)[number]> }
+  >();
   for (const section of sections) {
-    for (const term of new Set(tokenizeText(section.content).filter((token) => token.length >= 5))) {
-      const thesisMap = byTerm.get(term) ?? new Map();
-      if (!thesisMap.has(section.thesis_id)) thesisMap.set(section.thesis_id, section);
-      byTerm.set(term, thesisMap);
+    const tokens = tokenizeText(section.content).filter(
+      (token) => token.length >= 4 && !CONTINUITY_BOILERPLATE.has(token),
+    );
+    const candidates = new Map<string, 'unigram' | 'bigram' | 'trigram'>();
+    for (let size = 1; size <= 3; size += 1) {
+      for (let index = 0; index <= tokens.length - size; index += 1) {
+        const phrase = tokens.slice(index, index + size).join(' ');
+        candidates.set(phrase, size === 1 ? 'unigram' : size === 2 ? 'bigram' : 'trigram');
+      }
+    }
+    for (const [term, kind] of candidates) {
+      const entry = byTerm.get(term) ?? { kind, theses: new Map() };
+      if (!entry.theses.has(section.thesis_id)) entry.theses.set(section.thesis_id, section);
+      byTerm.set(term, entry);
     }
   }
   return [...byTerm]
-    .filter(([, thesisMap]) => thesisMap.size >= 2)
-    .map(([term, thesisMap]) => ({
+    .filter(([, entry]) => entry.theses.size >= 2)
+    .filter(([, entry]) => thesisCount < 4 || entry.theses.size / thesisCount <= 0.8)
+    .map(([term, entry]) => {
+      const documentFrequency = entry.theses.size;
+      const phraseWeight = entry.kind === 'trigram' ? 2.2 : entry.kind === 'bigram' ? 1.6 : 1;
+      const specificity = Math.min(1.5, term.replaceAll(' ', '').length / 12);
+      const score = Number((Math.log1p(documentFrequency) * phraseWeight * specificity).toFixed(6));
+      return {
+      id: `${runId}:${createHash('sha256').update(term).digest('hex').slice(0, 16)}`,
       term,
-      thesisCount: thesisMap.size,
-      sources: [...thesisMap.values()].slice(0, 3).map((section) => {
+      thesisCount: documentFrequency,
+      runId,
+      algorithmVersion: CONTINUITY_ALGORITHM_VERSION,
+      score,
+      documentFrequency,
+      phraseKind: entry.kind,
+      explanation: `${entry.kind} recurring in ${documentFrequency} verified theses; ranked by document frequency, phrase specificity, and phrase length.`,
+      sources: [...entry.theses.values()].slice(0, 5).map((section) => {
         const lower = section.content.toLocaleLowerCase('en-US');
         const position = lower.indexOf(term);
-        const start = Math.max(0, position - 70);
-        const end = Math.min(section.content.length, position + term.length + 90);
+        const safePosition = position >= 0 ? position : 0;
+        const start = Math.max(0, safePosition - 70);
+        const end = Math.min(section.content.length, safePosition + term.length + 90);
         return {
           thesisId: section.thesis_id,
           title: section.title,
@@ -351,9 +403,149 @@ export function findContinuitySignals(
         };
       }),
       notice: 'Candidate evidence - not a proven research gap' as const,
-    }))
-    .sort((left, right) => right.thesisCount - left.thesisCount || left.term.localeCompare(right.term))
-    .slice(0, Math.min(100, Math.max(1, options.limit ?? 20)));
+    }})
+    .sort((left, right) => right.score - left.score || right.thesisCount - left.thesisCount || left.term.localeCompare(right.term))
+    .slice(0, limit);
+}
+
+function readContinuityRun(
+  manager: DatabaseManager,
+  runId: string,
+  limit: number,
+): ContinuitySignal[] {
+  const run = manager.warehouse
+    .prepare(
+      `SELECT algorithm_version AS algorithmVersion
+       FROM continuity_runs WHERE id = ? AND status = 'completed'`,
+    )
+    .get(runId) as { algorithmVersion: string } | undefined;
+  if (!run) return [];
+  const signals = manager.warehouse
+    .prepare(
+      `SELECT id, phrase AS term, phrase_kind AS phraseKind,
+              document_frequency AS documentFrequency, score, explanation
+       FROM continuity_signals WHERE continuity_run_id = ?
+       ORDER BY score DESC, document_frequency DESC, phrase LIMIT ?`,
+    )
+    .all(runId, limit) as unknown as Array<{
+      id: string;
+      term: string;
+      phraseKind: ContinuitySignal['phraseKind'];
+      documentFrequency: number;
+      score: number;
+      explanation: string;
+    }>;
+  const sourceStatement = manager.warehouse.prepare(
+    `SELECT thesis_id AS thesisId, title, section_kind AS section,
+            excerpt, page_start AS pageStart, page_end AS pageEnd
+     FROM continuity_signal_evidence WHERE continuity_signal_id = ?
+     ORDER BY thesis_id, section_kind`,
+  );
+  return signals.map((signal) => ({
+    ...signal,
+    thesisCount: signal.documentFrequency,
+    runId,
+    algorithmVersion: run.algorithmVersion,
+    sources: sourceStatement.all(signal.id) as unknown as ContinuitySignal['sources'],
+    notice: 'Candidate evidence - not a proven research gap',
+  }));
+}
+
+export function runContinuityMining(
+  manager: DatabaseManager,
+  options: { corpusKind?: CorpusKind; limit?: number } = {},
+): ContinuitySignal[] {
+  const corpusKind = options.corpusKind ?? 'real';
+  if (!CORPUS_KINDS.includes(corpusKind)) throw new AppError(400, 'INVALID_CORPUS', 'Choose real or synthetic corpus.');
+  const limit = Math.min(100, Math.max(1, options.limit ?? 20));
+  const sourceRevision = getCorpusRevision(manager.operational);
+  const cached = manager.warehouse
+    .prepare(
+      `SELECT id FROM continuity_runs
+       WHERE source_revision = ? AND corpus_kind = ? AND algorithm_version = ? AND status = 'completed'
+       ORDER BY completed_at DESC LIMIT 1`,
+    )
+    .get(sourceRevision, corpusKind, CONTINUITY_ALGORITHM_VERSION) as { id: string } | undefined;
+  if (cached) return readContinuityRun(manager, cached.id, limit);
+
+  const runId = randomUUID();
+  const startedAt = new Date().toISOString();
+  const signals = computeContinuitySignals(manager.operational, corpusKind, 100, runId);
+  try {
+    withTransaction(manager.warehouse, () => {
+      manager.warehouse
+        .prepare(
+          `INSERT INTO continuity_runs(
+             id, source_revision, corpus_kind, algorithm_version, parameters_json, status, started_at
+           ) VALUES (?, ?, ?, ?, ?, 'running', ?)`,
+        )
+        .run(
+          runId,
+          sourceRevision,
+          corpusKind,
+          CONTINUITY_ALGORITHM_VERSION,
+          JSON.stringify({ minDocumentFrequency: 2, phraseSizes: [1, 2, 3], maxCorpusShare: 0.8 }),
+          startedAt,
+        );
+      const insertSignal = manager.warehouse.prepare(
+        `INSERT INTO continuity_signals(
+           id, continuity_run_id, phrase, phrase_kind, document_frequency, score, explanation
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const insertEvidence = manager.warehouse.prepare(
+        `INSERT INTO continuity_signal_evidence(
+           continuity_signal_id, thesis_id, title, section_kind, excerpt, page_start, page_end
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const signal of signals) {
+        insertSignal.run(
+          signal.id,
+          runId,
+          signal.term,
+          signal.phraseKind,
+          signal.documentFrequency,
+          signal.score,
+          signal.explanation,
+        );
+        for (const source of signal.sources) {
+          insertEvidence.run(
+            signal.id,
+            source.thesisId,
+            source.title,
+            source.section,
+            source.excerpt,
+            source.pageStart,
+            source.pageEnd,
+          );
+        }
+      }
+      manager.warehouse
+        .prepare(
+          `UPDATE continuity_runs
+           SET status = 'completed', completed_at = ?, signal_count = ? WHERE id = ?`,
+        )
+        .run(new Date().toISOString(), signals.length, runId);
+    });
+  } catch (error) {
+    manager.warehouse
+      .prepare(
+        `INSERT OR REPLACE INTO continuity_runs(
+           id, source_revision, corpus_kind, algorithm_version, parameters_json,
+           status, started_at, completed_at, error_message
+         ) VALUES (?, ?, ?, ?, '{}', 'failed', ?, ?, ?)`,
+      )
+      .run(
+        runId,
+        sourceRevision,
+        corpusKind,
+        CONTINUITY_ALGORITHM_VERSION,
+        startedAt,
+        new Date().toISOString(),
+        error instanceof Error ? error.message : String(error),
+      );
+    throw error;
+  }
+  return signals.slice(0, limit);
 }
 
 export function runSimilarityMining(

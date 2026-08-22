@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -13,7 +13,7 @@ import { Link } from 'react-router-dom';
 import { api, normalizeThesisList } from '../lib/api';
 import { demoTheses } from '../lib/demo';
 import { safeTitle } from '../lib/format';
-import type { ThesisSummary } from '../lib/types';
+import type { SearchFacets, ThesisPage, ThesisSummary } from '../lib/types';
 import { useRemoteData } from '../hooks/useRemoteData';
 import {
   DataMarker,
@@ -26,6 +26,10 @@ import {
 } from '../components/ui';
 
 function RecordCard({ thesis }: { thesis: ThesisSummary }) {
+  const evidencePage = thesis.evidenceRef?.pageStart ?? thesis.matchedPage;
+  const detailUrl = evidencePage
+    ? `/theses/${encodeURIComponent(thesis.id)}?page=${evidencePage}`
+    : `/theses/${encodeURIComponent(thesis.id)}`;
   return (
     <article className="catalog-record">
       <div className="catalog-record__rail" aria-hidden="true">
@@ -41,7 +45,7 @@ function RecordCard({ thesis }: { thesis: ThesisSummary }) {
           ) : null}
         </div>
         <h2>
-          <Link to={`/theses/${encodeURIComponent(thesis.id)}`}>{safeTitle(thesis.title)}</Link>
+          <Link to={detailUrl}>{safeTitle(thesis.title)}</Link>
         </h2>
         <p className="catalog-record__byline">
           {thesis.authors.length ? thesis.authors.join(', ') : 'Author unavailable'}
@@ -64,12 +68,15 @@ function RecordCard({ thesis }: { thesis: ThesisSummary }) {
               {tag}
             </span>
           ))}
-          {thesis.matchedPage ? <span className="page-tag">Evidence p. {thesis.matchedPage}</span> : null}
+          {evidencePage ? <span className="page-tag">Evidence p. {evidencePage}</span> : null}
+          {thesis.matchedTerms?.length ? (
+            <span className="tag">Matched: {thesis.matchedTerms.join(' · ')}</span>
+          ) : null}
         </div>
       </div>
       <Link
         className="catalog-record__open"
-        to={`/theses/${encodeURIComponent(thesis.id)}`}
+        to={detailUrl}
         aria-label={`Open ${safeTitle(thesis.title)}`}
       >
         <BookOpen aria-hidden="true" />
@@ -85,12 +92,49 @@ export default function RepositoryPage() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [year, setYear] = useState('');
+  const [program, setProgram] = useState('');
+  const [topic, setTopic] = useState('');
+  const [method, setMethod] = useState('');
+  const [technology, setTechnology] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
-  const remote = useRemoteData({
+  useEffect(() => {
+    const controller = new AbortController();
+    void api
+      .getSettings(controller.signal)
+      .then((settings) => setPageSize(settings.defaultPageSize ?? 20))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
+  const facetsRemote = useRemoteData<SearchFacets>({
+    load: (signal) => api.getSearchFacets(signal),
+    demo: {
+      years: [...new Set(demoTheses.flatMap((thesis) => (thesis.year ? [thesis.year] : [])))].sort(
+        (left, right) => right - left,
+      ),
+      programs: [...new Set(demoTheses.flatMap((thesis) => (thesis.program ? [thesis.program] : [])))],
+      topics: [...new Set(demoTheses.flatMap((thesis) => thesis.topics ?? []))],
+      methods: [...new Set(demoTheses.flatMap((thesis) => thesis.methods ?? []))],
+      technologies: [...new Set(demoTheses.flatMap((thesis) => thesis.technologies ?? []))],
+    },
+  });
+
+  const remote = useRemoteData<ThesisPage>({
     load: (signal) => {
       if (query) {
         return api.search(
-          { query, year: year ? Number(year) : undefined, limit: 20, offset: 0 },
+          {
+            query,
+            year: year ? Number(year) : undefined,
+            program: program || undefined,
+            topic: topic || undefined,
+            method: method || undefined,
+            technology: technology || undefined,
+            limit: pageSize,
+            offset: (page - 1) * pageSize,
+          },
           signal,
         );
       }
@@ -99,22 +143,27 @@ export default function RepositoryPage() {
           status: status === 'needs_review' ? undefined : status,
           reviewState: status === 'needs_review' ? 'needs_review' : undefined,
           year: year ? Number(year) : undefined,
-          page: 1,
-          pageSize: 20,
+          program: program || undefined,
+          topic: topic || undefined,
+          method: method || undefined,
+          technology: technology || undefined,
+          page,
+          pageSize,
         },
         signal,
       );
     },
-    demo: demoTheses,
-    isEmpty: (value) => normalizeThesisList(value).length === 0,
-    dependencies: [query, status, year],
+    demo: {
+      items: demoTheses,
+      meta: { page: 1, pageSize, total: demoTheses.length, totalPages: 1, corpusRevision: null },
+    },
+    isEmpty: (value) => value.items.length === 0,
+    dependencies: [query, status, year, program, topic, method, technology, page, pageSize],
   });
 
   const records = useMemo(() => {
     const source = normalizeThesisList(remote.data);
-    if (remote.state !== 'demo') {
-      return status ? source.filter((thesis) => thesis.status === status) : source;
-    }
+    if (remote.state !== 'demo') return source;
     const normalizedQuery = query.trim().toLowerCase();
     return source.filter((thesis) => {
       const matchesText =
@@ -133,12 +182,35 @@ export default function RepositoryPage() {
           .includes(normalizedQuery);
       const matchesStatus = !status || thesis.status === status;
       const matchesYear = !year || thesis.year === Number(year);
-      return matchesText && matchesStatus && matchesYear;
+      const matchesProgram = !program || thesis.program === program;
+      const matchesTopic = !topic || thesis.topics?.includes(topic);
+      const matchesMethod = !method || thesis.methods?.includes(method);
+      const matchesTechnology = !technology || thesis.technologies?.includes(technology);
+      return (
+        matchesText &&
+        matchesStatus &&
+        matchesYear &&
+        matchesProgram &&
+        matchesTopic &&
+        matchesMethod &&
+        matchesTechnology
+      );
     });
-  }, [query, remote.data, remote.state, status, year]);
+  }, [method, program, query, remote.data, remote.state, status, technology, topic, year]);
+
+  const pagination = remote.data?.meta ?? {
+    page,
+    pageSize,
+    total: records.length,
+    totalPages: 1,
+    corpusRevision: null,
+  };
+  const facets = facetsRemote.data;
 
   const handleSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setStatus('');
+    setPage(1);
     setQuery(draftQuery.trim());
   };
 
@@ -147,9 +219,14 @@ export default function RepositoryPage() {
     setQuery('');
     setStatus('');
     setYear('');
+    setProgram('');
+    setTopic('');
+    setMethod('');
+    setTechnology('');
+    setPage(1);
   };
 
-  const hasFilters = Boolean(query || status || year);
+  const hasFilters = Boolean(query || status || year || program || topic || method || technology);
 
   return (
     <div className="page-stack repository-page">
@@ -191,7 +268,14 @@ export default function RepositoryPage() {
           </span>
           <label>
             <span>Review state</span>
-            <select value={status} onChange={(event) => setStatus(event.target.value)}>
+            <select
+              value={status}
+              disabled={Boolean(query)}
+              onChange={(event) => {
+                setStatus(event.target.value);
+                setPage(1);
+              }}
+            >
               <option value="">All records</option>
               <option value="verified">Verified only</option>
               <option value="needs_review">Needs review</option>
@@ -200,15 +284,44 @@ export default function RepositoryPage() {
           </label>
           <label>
             <span>Publication year</span>
-            <input
-              inputMode="numeric"
-              min="1900"
-              max="2100"
-              placeholder="Any year"
-              type="number"
+            <select
               value={year}
-              onChange={(event) => setYear(event.target.value)}
-            />
+              onChange={(event) => {
+                setYear(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Any year</option>
+              {facets?.years.map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Program</span>
+            <select value={program} onChange={(event) => { setProgram(event.target.value); setPage(1); }}>
+              <option value="">Any program</option>
+              {facets?.programs.map((item) => <option key={item}>{item}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Topic</span>
+            <select value={topic} onChange={(event) => { setTopic(event.target.value); setPage(1); }}>
+              <option value="">Any topic</option>
+              {facets?.topics.map((item) => <option key={item}>{item}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Method</span>
+            <select value={method} onChange={(event) => { setMethod(event.target.value); setPage(1); }}>
+              <option value="">Any method</option>
+              {facets?.methods.map((item) => <option key={item}>{item}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Technology</span>
+            <select value={technology} onChange={(event) => { setTechnology(event.target.value); setPage(1); }}>
+              <option value="">Any technology</option>
+              {facets?.technologies.map((item) => <option key={item}>{item}</option>)}
+            </select>
           </label>
           <button className="button button--quiet button--small" type="button" onClick={resetFilters}>
             <RotateCcw aria-hidden="true" /> Clear
@@ -219,7 +332,7 @@ export default function RepositoryPage() {
       <div className="results-heading" aria-live="polite">
         <div>
           <p className="section-kicker">Search results</p>
-          <h2>{remote.state === 'loading' ? 'Reading the index…' : `${records.length} record${records.length === 1 ? '' : 's'}`}</h2>
+          <h2>{remote.state === 'loading' ? 'Reading the index…' : `${pagination.total} record${pagination.total === 1 ? '' : 's'}`}</h2>
         </div>
         <div className="results-heading__legend">
           <CheckCircle2 aria-hidden="true" />
@@ -259,6 +372,30 @@ export default function RepositoryPage() {
           />
         </Panel>
       )}
+
+      {remote.state !== 'loading' && pagination.totalPages > 1 ? (
+        <nav className="pagination" aria-label="Repository pages">
+          <button
+            className="button button--secondary"
+            type="button"
+            disabled={pagination.page <= 1}
+            onClick={() => setPage((current) => Math.max(1, current - 1))}
+          >
+            Previous
+          </button>
+          <span>
+            Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong>
+          </span>
+          <button
+            className="button button--secondary"
+            type="button"
+            disabled={pagination.page >= pagination.totalPages}
+            onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
+          >
+            Next
+          </button>
+        </nav>
+      ) : null}
 
       <aside className="method-note">
         <strong>How ranking works</strong>

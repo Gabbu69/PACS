@@ -32,7 +32,10 @@ afterEach(() => {
 
 describe('related-study human decision boundary', () => {
   it('records confirmation after comparison while keeping computed evidence labeled separately', async () => {
-    vi.spyOn(api, 'getTheses').mockResolvedValue(catalog);
+    vi.spyOn(api, 'getTheses').mockResolvedValue({
+      items: catalog,
+      meta: { page: 1, pageSize: 100, total: catalog.length, totalPages: 1, corpusRevision: 8 },
+    });
     vi.spyOn(api, 'getThesis').mockResolvedValue(source);
     vi.spyOn(api, 'getRelated').mockResolvedValue([
       {

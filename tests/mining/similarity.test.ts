@@ -8,6 +8,7 @@ import {
   explainSimilarity,
   findContinuitySignals,
   rankRelatedStudies,
+  runContinuityMining,
   runSimilarityMining,
   tokenizeText,
 } from '../../src/server/mining/similarity.js';
@@ -210,6 +211,15 @@ describe('mining evidence boundary', () => {
     expect(comparison.notice).toBe('Computed similarity - not a human-confirmed relationship');
   });
 
+  it('uses the same corpus-wide model for Related Studies and Compare', () => {
+    const pacs = createTestPacs();
+    seedCorpus(pacs.databases.operational);
+    const related = rankRelatedStudies(pacs.databases.operational, 'alpha', 10);
+    const relatedBeta = related.find((item) => item.thesis.id === 'beta');
+    const comparison = compareTheses(pacs.databases.operational, ['alpha', 'beta']);
+    expect(comparison.pairs[0]?.score).toBe(relatedBeta?.score);
+  });
+
   it('returns traceable recurring continuity evidence with the mandatory notice', () => {
     const pacs = createTestPacs();
     seedCorpus(pacs.databases.operational);
@@ -229,6 +239,20 @@ describe('mining evidence boundary', () => {
     expect(signals.flatMap((signal) => signal.sources).some((source) => source.thesisId === 'draft-overlap')).toBe(
       false,
     );
+  });
+
+  it('persists and reuses versioned phrase-level continuity candidates', () => {
+    const pacs = createTestPacs();
+    seedCorpus(pacs.databases.operational);
+    const first = runContinuityMining(pacs.databases, { corpusKind: 'synthetic', limit: 100 });
+    const second = runContinuityMining(pacs.databases, { corpusKind: 'synthetic', limit: 100 });
+    expect(first.length).toBeGreaterThan(0);
+    expect(second).toEqual(first);
+    expect(first.every((signal) => signal.documentFrequency >= 2 && signal.sources.every((source) => source.pageStart))).toBe(true);
+    expect(first.some((signal) => signal.phraseKind === 'bigram' || signal.phraseKind === 'trigram')).toBe(true);
+    expect(
+      pacs.databases.warehouse.prepare("SELECT count(*) AS count FROM continuity_runs WHERE status = 'completed'").get(),
+    ).toEqual({ count: 1 });
   });
 
   it('persists a reproducible pair set and advances only the mining revision', () => {

@@ -19,6 +19,11 @@ export interface BackupManifest {
   schemaVersion: 1;
   createdAt: string;
   sourceRevision?: number;
+  applicationVersion?: string;
+  migrationFingerprints?: {
+    operational: Array<{ name: string; sha256: string | null }>;
+    warehouse: Array<{ name: string; sha256: string | null }>;
+  };
   files: BackupManifestFile[];
 }
 
@@ -109,9 +114,20 @@ export async function backupCorpus(manager: DatabaseManager): Promise<BackupSumm
       schemaVersion: 1,
       createdAt,
       sourceRevision,
+      applicationVersion: '1.0.0',
+      migrationFingerprints: {
+        operational: manager.operational
+          .prepare('SELECT name, sha256 FROM schema_migrations ORDER BY name')
+          .all() as unknown as Array<{ name: string; sha256: string | null }>,
+        warehouse: manager.warehouse
+          .prepare('SELECT name, sha256 FROM schema_migrations ORDER BY name')
+          .all() as unknown as Array<{ name: string; sha256: string | null }>,
+      },
       files,
     };
-    await writeFile(path.join(backupRoot, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+    const manifestPath = path.join(backupRoot, 'manifest.json');
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+    const manifestHash = await sha256File(manifestPath);
     writeAuditEvent(manager.operational, {
       eventType: 'backup.created',
       entityType: 'backup',
@@ -126,6 +142,9 @@ export async function backupCorpus(manager: DatabaseManager): Promise<BackupSumm
       relativePath: id,
       fileCount: files.length,
       totalBytes: files.reduce((sum, file) => sum + file.bytes, 0),
+      status: 'verified',
+      manifestHash,
+      applicationVersion: manifest.applicationVersion,
     };
   } catch (error) {
     await rm(backupRoot, { recursive: true, force: true }).catch(() => undefined);
@@ -185,9 +204,22 @@ export async function listBackups(manager: DatabaseManager): Promise<BackupSumma
         relativePath: entry.name,
         fileCount: manifest.files.length,
         totalBytes: manifest.files.reduce((sum, file) => sum + file.bytes, 0),
+        status: 'verified',
+        manifestHash: await sha256File(path.join(root, 'manifest.json')),
+        applicationVersion: manifest.applicationVersion,
       });
-    } catch {
-      // Invalid or partial backups are intentionally hidden from restore choices.
+    } catch (error) {
+      const entryStat = await stat(root).catch(() => null);
+      summaries.push({
+        id: entry.name,
+        createdAt: entryStat?.mtime.toISOString() ?? new Date(0).toISOString(),
+        sourceRevision: 0,
+        relativePath: entry.name,
+        fileCount: 0,
+        totalBytes: 0,
+        status: 'failed',
+        failureReason: error instanceof AppError ? error.message : 'Manifest validation failed.',
+      });
     }
   }
   return summaries.sort((left, right) => right.createdAt.localeCompare(left.createdAt));

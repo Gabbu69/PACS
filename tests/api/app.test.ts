@@ -262,6 +262,11 @@ describe('PACS HTTP contract', () => {
         .prepare("SELECT event_type AS eventType FROM audit_events WHERE entity_type = 'relationship'")
         .get(),
     ).toEqual({ eventType: 'relationship.updated' });
+    expect(
+      pacs.databases.operational
+        .prepare('SELECT source_revision AS sourceRevision, relationship_revision AS relationshipRevision FROM corpus_state WHERE singleton = 1')
+        .get(),
+    ).toEqual({ sourceRevision: 0, relationshipRevision: 1 });
 
     await request(app)
       .post('/api/v1/relationships')
@@ -271,5 +276,24 @@ describe('PACS HTTP contract', () => {
         reviewState: 'confirmed',
       })
       .expect(400);
+  });
+
+  it('saves reusable PQL text without changing the content revision', async () => {
+    const { app, pacs } = appFixture();
+    const created = await request(app)
+      .post('/api/v1/pql/saved')
+      .send({ name: 'Recent studies', queryText: 'FIND RESEARCH WHERE year >= 2024 LIMIT 10' })
+      .expect(201);
+    expect(created.body.data).toMatchObject({ name: 'Recent studies' });
+
+    const listed = await request(app).get('/api/v1/pql/saved').expect(200);
+    expect(listed.body.data.items).toHaveLength(1);
+
+    await request(app)
+      .patch(`/api/v1/pql/saved/${created.body.data.id}`)
+      .send({ name: 'Recent verified studies' })
+      .expect(200);
+    await request(app).delete(`/api/v1/pql/saved/${created.body.data.id}`).expect(204);
+    expect(pacs.databases.operational.prepare('SELECT source_revision AS revision FROM corpus_state WHERE singleton = 1').get()).toEqual({ revision: 0 });
   });
 });

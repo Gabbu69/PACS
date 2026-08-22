@@ -4,9 +4,14 @@ import type {
   ComparisonData,
   ContinuitySignal,
   DashboardData,
+  EvaluationJudgmentSet,
+  EvaluationRunSummary,
+  EtlRunDetail,
+  EtlRunSummary,
   PqlResult,
   RelatedStudy,
   ReviewWorkspaceData,
+  SavedPqlQuery,
   SystemSettings,
   SystemStatus,
   ThesisDetail,
@@ -112,6 +117,7 @@ function adaptEvidence(value: unknown) {
 
 export function adaptThesisSummary(value: unknown): ThesisSummary {
   const source = record(value);
+  const evidenceRef = record(source.evidenceRef);
   const evidence = adaptEvidence(source.evidence);
   return {
     id: text(source.id) ?? 'unknown-record',
@@ -136,6 +142,26 @@ export function adaptThesisSummary(value: unknown): ThesisSummary {
       : stringList(source.researchMethod),
     technologies: stringList(source.technologies),
     updatedAt: text(source.updatedAt),
+    revision: numberValue(source.revision),
+    matchedField: text(source.matchedField),
+    matchedTerms: stringList(source.matchedTerms),
+    corpusRevision: numberValue(source.corpusRevision),
+    evidenceRef: text(evidenceRef.id)
+      ? {
+          type:
+            evidenceRef.type === 'metadata' ||
+            evidenceRef.type === 'keyword' ||
+            evidenceRef.type === 'concept' ||
+            evidenceRef.type === 'section' ||
+            evidenceRef.type === 'page'
+              ? evidenceRef.type
+              : 'metadata',
+          id: text(evidenceRef.id) as string,
+          section: text(evidenceRef.section),
+          pageStart: numberValue(evidenceRef.pageStart),
+          pageEnd: numberValue(evidenceRef.pageEnd),
+        }
+      : null,
   };
 }
 
@@ -275,7 +301,7 @@ function adaptSystemStatus(value: unknown): SystemStatus {
           : 'ready',
     corpusKind: corpusKind(source.corpusKind ?? corpus.kind),
     corpusLabel: text(source.corpusLabel) ?? undefined,
-    offlineReady: source.offlineReady === true || source.offlineRuntime === true,
+    offlineReady: source.offlineReady === true,
     bindAddress: text(source.bindAddress) ?? text(app.host) ?? undefined,
     revisions: source.revisions
       ? (source.revisions as SystemStatus['revisions'])
@@ -399,6 +425,7 @@ async function request<T>(
   path: string,
   init: RequestInit = {},
   signal?: AbortSignal,
+  preserveEnvelope = false,
 ): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
@@ -440,7 +467,7 @@ async function request<T>(
     throw new ApiError(message, response.status, payload);
   }
 
-  return unwrap(payload as T | ApiEnvelope<T>);
+  return preserveEnvelope ? payload as T : unwrap(payload as T | ApiEnvelope<T>);
 }
 
 function withQuery(path: string, values: Record<string, string | number | undefined>): string {
@@ -463,43 +490,99 @@ export const api = {
       status?: string;
       reviewState?: string;
       year?: number;
+      program?: string;
+      topic?: string;
+      method?: string;
+      technology?: string;
       page?: number;
       pageSize?: number;
     } = {},
     signal?: AbortSignal,
   ) =>
-    request<unknown>(
+    request<ApiEnvelope<unknown>>(
       withQuery('/theses', filters),
       {},
       signal,
+      true,
     ).then((value) => {
-      const source = record(value);
-      const items = Array.isArray(value)
-        ? value
+      const envelope = record(value);
+      const source = record(envelope.data);
+      const metadata = record(envelope.meta);
+      const items = Array.isArray(envelope.data)
+        ? envelope.data
         : Array.isArray(source.items)
           ? source.items
           : Array.isArray(source.theses)
             ? source.theses
             : [];
-      return items.map(adaptThesisSummary);
+      return {
+        items: items.map(adaptThesisSummary),
+        meta: {
+          page: numberValue(metadata.page) ?? filters.page ?? 1,
+          pageSize: numberValue(metadata.pageSize) ?? filters.pageSize ?? 20,
+          total: numberValue(metadata.total) ?? items.length,
+          totalPages: numberValue(metadata.totalPages) ?? 1,
+          corpusRevision: numberValue(metadata.corpusRevision),
+        },
+      };
     }),
   search: (
-    filters: { query: string; year?: number; limit?: number; offset?: number },
+    filters: {
+      query: string;
+      year?: number;
+      program?: string;
+      topic?: string;
+      method?: string;
+      technology?: string;
+      limit?: number;
+      offset?: number;
+    },
     signal?: AbortSignal,
   ) =>
-    request<unknown>(
+    request<ApiEnvelope<unknown>>(
       withQuery('/search', {
         q: filters.query,
         year: filters.year,
+        program: filters.program,
+        topic: filters.topic,
+        method: filters.method,
+        technology: filters.technology,
         limit: filters.limit,
         offset: filters.offset,
       }),
       {},
       signal,
+      true,
     ).then((value) => {
+      const envelope = record(value);
+      const source = record(envelope.data);
+      const metadata = record(envelope.meta);
+      const items = Array.isArray(envelope.data) ? envelope.data : Array.isArray(source.items) ? source.items : [];
+      const pageSize = numberValue(metadata.pageSize) ?? filters.limit ?? 20;
+      return {
+        items: items.map(adaptThesisSummary),
+        meta: {
+          page: numberValue(metadata.page) ?? Math.floor((filters.offset ?? 0) / pageSize) + 1,
+          pageSize,
+          total: numberValue(metadata.total) ?? items.length,
+          totalPages: numberValue(metadata.totalPages) ?? 1,
+          corpusRevision: numberValue(metadata.corpusRevision),
+        },
+      };
+    }),
+  getSearchFacets: (signal?: AbortSignal) =>
+    request<unknown>('/search/facets', {}, signal).then((value) => {
       const source = record(value);
-      const items = Array.isArray(value) ? value : Array.isArray(source.items) ? source.items : [];
-      return items.map(adaptThesisSummary);
+      return {
+        years: (Array.isArray(source.years) ? source.years : []).flatMap((item) => {
+          const parsed = numberValue(item);
+          return parsed === null ? [] : [parsed];
+        }),
+        programs: stringList(source.programs),
+        topics: stringList(source.topics),
+        methods: stringList(source.methods),
+        technologies: stringList(source.technologies),
+      };
     }),
   getThesis: (id: string, signal?: AbortSignal) =>
     request<unknown>(`/theses/${encodeURIComponent(id)}`, {}, signal).then(adaptThesisDetail),
@@ -523,6 +606,24 @@ export const api = {
               },
             ];
           }),
+          verificationHistory: Array.isArray(source.verificationHistory)
+            ? source.verificationHistory.flatMap((item) => {
+                const event = record(item);
+                const id = text(event.id);
+                const action = text(event.action);
+                const thesisRevision = numberValue(event.thesisRevision);
+                const createdAt = text(event.createdAt);
+                if (!id || !action || thesisRevision === null || !createdAt) return [];
+                return [{
+                  id,
+                  action,
+                  thesisRevision,
+                  reviewer: text(event.reviewer),
+                  note: text(event.note),
+                  createdAt,
+                }];
+              })
+            : [],
         };
       },
     ),
@@ -544,7 +645,7 @@ export const api = {
     ).then((value) => adaptThesisDetail(record(value).thesis ?? value)),
   verifyThesis: (
     id: string,
-    approvals: { sectionIds?: string[]; approvedPageNumbers?: number[] } = {},
+    approvals: { expectedRevision?: number; sectionIds?: string[]; approvedPageNumbers?: number[] } = {},
     signal?: AbortSignal,
   ) =>
     request<unknown>(
@@ -694,6 +795,15 @@ export const api = {
             text(signal.detail) ??
             `${numberValue(signal.thesisCount) ?? sources.length} verified thesis records contain supporting evidence.`,
           strength: numberValue(signal.strength),
+          runId: text(signal.runId),
+          algorithmVersion: text(signal.algorithmVersion),
+          score: numberValue(signal.score),
+          documentFrequency: numberValue(signal.documentFrequency),
+          phraseKind:
+            signal.phraseKind === 'unigram' || signal.phraseKind === 'bigram' || signal.phraseKind === 'trigram'
+              ? signal.phraseKind
+              : 'unknown',
+          explanation: text(signal.explanation),
           kind:
             rawKind === 'limitation' || rawKind === 'limitations'
               ? 'limitation'
@@ -722,6 +832,20 @@ export const api = {
       { method: 'POST' },
       signal,
     ),
+  getEtlRuns: (signal?: AbortSignal) =>
+    request<{ items?: EtlRunSummary[] }>('/warehouse/runs', {}, signal).then((value) =>
+      Array.isArray(value.items) ? value.items : [],
+    ),
+  getEtlRun: (id: string, signal?: AbortSignal) =>
+    request<EtlRunDetail>(`/warehouse/runs/${encodeURIComponent(id)}`, {}, signal),
+  runEvaluation: (judgments: EvaluationJudgmentSet, signal?: AbortSignal) =>
+    request<EvaluationRunSummary>(
+      '/evaluation/runs',
+      { method: 'POST', body: JSON.stringify(judgments) },
+      signal,
+    ),
+  evaluationArtifactUrl: (runId: string, format: 'json' | 'csv') =>
+    `${API_BASE}/evaluation/runs/${encodeURIComponent(runId)}/${format}`,
   executePql: (query: string, signal?: AbortSignal) =>
     request<unknown>(
       '/pql/execute',
@@ -734,6 +858,18 @@ export const api = {
         if (diagnosticResult) return diagnosticResult;
         throw reason;
       }),
+  getSavedPqlQueries: (signal?: AbortSignal) =>
+    request<{ items?: SavedPqlQuery[] }>('/pql/saved', {}, signal).then((value) =>
+      Array.isArray(value.items) ? value.items : [],
+    ),
+  savePqlQuery: (name: string, queryText: string, signal?: AbortSignal) =>
+    request<SavedPqlQuery>(
+      '/pql/saved',
+      { method: 'POST', body: JSON.stringify({ name, queryText }) },
+      signal,
+    ),
+  deleteSavedPqlQuery: (id: string, signal?: AbortSignal) =>
+    request<void>(`/pql/saved/${encodeURIComponent(id)}`, { method: 'DELETE' }, signal),
   getSettings: (signal?: AbortSignal) =>
     request<unknown>('/settings', {}, signal).then(adaptSettings),
   updateSettings: (settings: Partial<SystemSettings>, signal?: AbortSignal) =>
@@ -764,9 +900,11 @@ export const api = {
           status:
             backup.status === 'verified' || backup.status === 'failed' || backup.status === 'creating'
               ? backup.status
-              : 'verified',
+              : 'unknown',
           manifestHash: text(backup.manifestHash),
           location: text(backup.location) ?? text(backup.relativePath),
+          failureReason: text(backup.failureReason),
+          applicationVersion: text(backup.applicationVersion),
         };
       });
     }),
@@ -778,9 +916,14 @@ export const api = {
         createdAt: text(backup.createdAt),
         sizeBytes: numberValue(backup.sizeBytes) ?? numberValue(backup.totalBytes),
         thesisCount: numberValue(backup.thesisCount),
-        status: 'verified',
+        status:
+          backup.status === 'verified' || backup.status === 'failed' || backup.status === 'creating'
+            ? backup.status
+            : 'unknown',
         manifestHash: text(backup.manifestHash),
         location: text(backup.location) ?? text(backup.relativePath),
+        failureReason: text(backup.failureReason),
+        applicationVersion: text(backup.applicationVersion),
       } satisfies BackupRecord;
     }),
 };

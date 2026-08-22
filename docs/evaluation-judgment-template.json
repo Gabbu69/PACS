@@ -1,0 +1,12 @@
+{
+  "corpusKind": "synthetic",
+  "corpusRevision": 0,
+  "searchQueries": [
+    {
+      "id": "query-01",
+      "query": "replace with an adviser-approved query",
+      "relevantThesisIds": []
+    }
+  ],
+  "relatedPairs": []
+}

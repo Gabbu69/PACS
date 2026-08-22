@@ -11,7 +11,6 @@ import {
   HardDrive,
   LoaderCircle,
   LockKeyhole,
-  RefreshCw,
   Save,
   Server,
   ShieldCheck,
@@ -289,16 +288,6 @@ export default function SettingsBackupPage() {
             className="backup-ledger-panel"
             eyebrow="Backup history"
             title="Verified local backups"
-            action={
-              <button
-                className="button button--secondary button--small"
-                type="button"
-                onClick={() => void createBackup()}
-                disabled={backupState === 'working'}
-              >
-                <RefreshCw aria-hidden="true" /> New snapshot
-              </button>
-            }
           >
             <div className="backup-package-map">
               <span>
@@ -342,7 +331,8 @@ export default function SettingsBackupPage() {
                         </td>
                         <td data-label="Created">{formatDate(backup.createdAt)}</td>
                         <td data-label="Contents">
-                          {backup.thesisCount ?? '—'} theses · {formatBytes(backup.sizeBytes)}
+                          {formatBytes(backup.sizeBytes)}
+                          {backup.applicationVersion ? <small>PACS {backup.applicationVersion}</small> : null}
                         </td>
                         <td data-label="Manifest" className="mono">{compactHash(backup.manifestHash)}</td>
                         <td data-label="State">
@@ -350,6 +340,7 @@ export default function SettingsBackupPage() {
                             {backup.status === 'verified' ? <Check aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
                             {backup.status ?? 'unknown'}
                           </span>
+                          {backup.failureReason ? <small>{backup.failureReason}</small> : null}
                         </td>
                       </tr>
                     ))}

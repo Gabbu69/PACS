@@ -19,15 +19,17 @@ import { backupCorpus, listBackups } from './backup/index.js';
 import { loadConfig, nodeVersionIsSupported, type PacsConfig } from './config.js';
 import { openDatabases, withTransaction, type DatabaseManager } from './db/index.js';
 import { AppError, asyncRoute, errorMiddleware } from './errors.js';
+import { evaluationArtifactPath, runEvaluation } from './evaluation/index.js';
 import { importThesisPdf } from './import/importThesisPdf.js';
 import { receiveMultipartPdf } from './import/multipart.js';
+import { JobCoordinator } from './jobs/coordinator.js';
 import {
   compareTheses,
-  findContinuitySignals,
   rankRelatedStudies,
+  runContinuityMining,
   runSimilarityMining,
 } from './mining/index.js';
-import { executePql } from './pql/index.js';
+import { compilePql, executePql } from './pql/index.js';
 import { repairFts, searchVerified } from './search/index.js';
 import {
   currentCorpusRevision,
@@ -39,7 +41,7 @@ import {
   updateThesisReview,
   verifyThesis,
 } from './theses.js';
-import { getAnalytics, runEtlSnapshot } from './warehouse/index.js';
+import { getAnalytics, getEtlRun, listEtlRuns, runEtlSnapshot } from './warehouse/index.js';
 import { refreshFtsThesis } from './search/fts.js';
 
 export interface CreateAppOptions {
@@ -226,6 +228,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     return corpusQuery(value, allowAll, fallback);
   };
   const app = express();
+  const jobs = new JobCoordinator();
   app.disable('x-powered-by');
   app.locals.databaseManager = manager;
   app.locals.close = () => manager.close();
@@ -295,6 +298,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       },
     });
   });
+  api.get('/jobs/status', (_request, response) => response.json({ data: jobs.status() }));
 
   api.get('/dashboard', (request, response) => {
     const corpusKind = requestedCorpus(request.query.corpusKind) as CorpusKind;
@@ -345,8 +349,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
       reviewState: reviewState as never,
       corpusKind: requestedCorpus(request.query.corpusKind, true),
       year: integerQuery(request.query.year, 'year'),
+      program: stringQuery(request.query.program),
+      topic: stringQuery(request.query.topic),
+      method: stringQuery(request.query.method),
+      technology: stringQuery(request.query.technology),
       page: integerQuery(request.query.page, 'page'),
-      pageSize: integerQuery(request.query.pageSize, 'pageSize'),
+      pageSize: integerQuery(request.query.pageSize, 'pageSize') ?? readSettings(manager).defaultPageSize,
       limit: integerQuery(request.query.limit, 'limit'),
       offset: integerQuery(request.query.offset, 'offset'),
     });
@@ -364,6 +372,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
   api.get('/theses/:id', (request, response) => response.json({ data: getThesisDetail(manager.operational, request.params.id) }));
   api.get('/theses/:id/review', (request, response) => response.json({ data: getReviewWorkspace(manager.operational, request.params.id) }));
+  api.get('/theses/:id/history', (request, response) => {
+    response.json({ data: { items: getReviewWorkspace(manager.operational, request.params.id).verificationHistory } });
+  });
   api.patch('/theses/:id/review', (request, response) => {
     if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw new AppError(400, 'INVALID_BODY', 'Review patch must be an object.');
     response.json({ data: updateThesisReview(manager.operational, request.params.id, request.body as ThesisReviewPatch) });
@@ -385,23 +396,67 @@ export function createApp(options: CreateAppOptions = {}): Express {
   }));
 
   const importHandler = asyncRoute(async (request, response) => {
-    const upload = await receiveMultipartPdf(request, config);
-    try {
-      const result = await importThesisPdf({
-        manager,
-        sourcePath: upload.temporaryPath,
-        originalName: upload.originalName,
-        mimeType: upload.mimeType,
-        permissionAttested: upload.permissionAttested,
-        metadata: upload.metadata,
-      });
-      response.status(201).json({ data: result, ...(result.warnings.length ? { warnings: result.warnings } : {}) });
-    } finally {
-      await unlink(upload.temporaryPath).catch(() => undefined);
-    }
+    await jobs.run('PDF import', async () => {
+      const upload = await receiveMultipartPdf(request, config);
+      try {
+        const result = await importThesisPdf({
+          manager,
+          sourcePath: upload.temporaryPath,
+          originalName: upload.originalName,
+          mimeType: upload.mimeType,
+          permissionAttested: upload.permissionAttested,
+          metadata: upload.metadata,
+        });
+        response.status(201).json({ data: result, ...(result.warnings.length ? { warnings: result.warnings } : {}) });
+      } finally {
+        await unlink(upload.temporaryPath).catch(() => undefined);
+      }
+    });
   });
   api.post('/imports', importHandler);
   api.post('/theses/import', importHandler);
+
+  api.get('/search/facets', (request, response) => {
+    const corpusKind = requestedCorpus(request.query.corpusKind) as CorpusKind;
+    const programs = (): string[] =>
+      (manager.operational
+        .prepare(
+          `SELECT DISTINCT trim(t.program) AS value
+           FROM theses t JOIN metadata_evidence me
+             ON me.thesis_id = t.id AND me.field_name = 'program' AND me.review_state = 'verified'
+           WHERE t.status = 'verified' AND t.review_state = 'verified' AND t.corpus_kind = ?
+             AND length(trim(coalesce(t.program, ''))) > 0
+           ORDER BY value LIMIT 100`,
+        )
+        .all(corpusKind) as Array<{ value: string }>).map((row) => row.value);
+    const concepts = (conceptType: 'topic' | 'method' | 'technology'): string[] =>
+      (manager.operational
+        .prepare(
+          `SELECT DISTINCT c.label AS value
+           FROM thesis_concepts tc JOIN concepts c ON c.id = tc.concept_id
+           JOIN theses t ON t.id = tc.thesis_id
+           WHERE t.status = 'verified' AND t.review_state = 'verified' AND t.corpus_kind = ?
+             AND tc.review_state = 'verified' AND c.concept_type = ?
+           ORDER BY c.normalized_label LIMIT 100`,
+        )
+        .all(corpusKind, conceptType) as Array<{ value: string }>).map((row) => row.value);
+    const years = (manager.operational
+      .prepare(
+        `SELECT DISTINCT year FROM theses
+         WHERE status = 'verified' AND review_state = 'verified' AND corpus_kind = ? AND year IS NOT NULL
+         ORDER BY year DESC LIMIT 100`,
+      )
+      .all(corpusKind) as Array<{ year: number }>).map((row) => row.year);
+    response.json({
+      data: {
+        years,
+        programs: programs(),
+        topics: concepts('topic'),
+        methods: concepts('method'),
+        technologies: concepts('technology'),
+      },
+    });
+  });
 
   api.get('/search', (request, response) => {
     const query = stringQuery(request.query.q) ?? '';
@@ -409,18 +464,30 @@ export function createApp(options: CreateAppOptions = {}): Express {
       query,
       year: integerQuery(request.query.year, 'year'),
       corpusKind: requestedCorpus(request.query.corpusKind) as CorpusKind,
+      program: stringQuery(request.query.program),
       topic: stringQuery(request.query.topic),
       method: stringQuery(request.query.method),
-      limit: integerQuery(request.query.limit, 'limit'),
+      technology: stringQuery(request.query.technology),
+      limit: integerQuery(request.query.limit, 'limit') ?? readSettings(manager).defaultPageSize,
       offset: integerQuery(request.query.offset, 'offset'),
     });
-    response.json({ data: { items: result.items, query }, meta: { total: result.total } });
+    response.json({
+      data: { items: result.items, query },
+      meta: {
+        total: result.total,
+        page: Math.floor(result.offset / result.limit) + 1,
+        pageSize: result.limit,
+        totalPages: Math.max(1, Math.ceil(result.total / result.limit)),
+        corpusRevision: result.corpusRevision,
+      },
+    });
   });
-  api.get('/theses/:id/related', (request, response) => {
-    const source = getThesisSummary(manager.operational, request.params.id);
-    runSimilarityMining(manager, source.corpusKind);
-    response.json({ data: { source, items: rankRelatedStudies(manager.operational, request.params.id, integerQuery(request.query.limit, 'limit') ?? 8) } });
-  });
+  api.get('/theses/:id/related', asyncRoute(async (request, response) => {
+    const thesisId = String(request.params.id);
+    const source = getThesisSummary(manager.operational, thesisId);
+    await jobs.run('similarity mining', () => runSimilarityMining(manager, source.corpusKind));
+    response.json({ data: { source, items: rankRelatedStudies(manager.operational, thesisId, integerQuery(request.query.limit, 'limit') ?? 8) } });
+  }));
   api.post('/compare', (request, response) => {
     const thesisIds = request.body?.thesisIds;
     if (!Array.isArray(thesisIds) || thesisIds.some((id) => typeof id !== 'string')) throw new AppError(400, 'INVALID_COMPARE', 'thesisIds must be an array of IDs.');
@@ -429,21 +496,21 @@ export function createApp(options: CreateAppOptions = {}): Express {
   api.get('/analytics', (request, response) => {
     response.json({ data: getAnalytics(manager, requestedCorpus(request.query.corpusKind) as CorpusKind) });
   });
-  api.get('/continuity', (request, response) => {
-    const items = findContinuitySignals(manager.operational, {
+  api.get('/continuity', asyncRoute(async (request, response) => {
+    const items = await jobs.run('continuity mining', () => runContinuityMining(manager, {
       corpusKind: requestedCorpus(request.query.corpusKind) as CorpusKind,
       limit: integerQuery(request.query.limit, 'limit'),
-    });
+    }));
     response.json({ data: { items, notice: 'Candidate evidence - not a proven research gap' } });
-  });
-  api.post('/etl/runs', (request, response) => {
+  }));
+  api.post('/etl/runs', asyncRoute(async (request, response) => {
     const corpusKind = requestedCorpus(request.body?.corpusKind) as CorpusKind;
-    response.status(201).json({ data: runEtlSnapshot(manager, { corpusKind }) });
-  });
-  api.post('/warehouse/refresh', (request, response) => {
+    response.status(201).json({ data: await jobs.run('ETL refresh', () => runEtlSnapshot(manager, { corpusKind })) });
+  }));
+  api.post('/warehouse/refresh', asyncRoute(async (request, response) => {
     const corpusKind = requestedCorpus(request.body?.corpusKind) as CorpusKind;
-    response.status(201).json({ data: runEtlSnapshot(manager, { corpusKind }) });
-  });
+    response.status(201).json({ data: await jobs.run('ETL refresh', () => runEtlSnapshot(manager, { corpusKind })) });
+  }));
   api.get('/warehouse/status', (request, response) => {
     const corpusKind = requestedCorpus(request.query.corpusKind) as CorpusKind;
     const sourceRevision = getCorpusRevision(manager.operational);
@@ -456,6 +523,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
       )
       .get(corpusKind) as Record<string, unknown> | undefined;
     response.json({ data: { corpusKind, sourceRevision, snapshot: snapshot ?? null, stale: !snapshot || snapshot.sourceRevision !== sourceRevision } });
+  });
+  api.get('/warehouse/runs', (request, response) => {
+    const corpusKind = requestedCorpus(request.query.corpusKind) as CorpusKind;
+    response.json({
+      data: {
+        items: listEtlRuns(manager, corpusKind, integerQuery(request.query.limit, 'limit') ?? 20),
+      },
+    });
+  });
+  api.get('/warehouse/runs/:id', (request, response) => {
+    response.json({ data: getEtlRun(manager, request.params.id) });
   });
   api.get('/analytics/frequencies', (request, response) => {
     const analytics = getAnalytics(manager, requestedCorpus(request.query.corpusKind) as CorpusKind);
@@ -495,12 +573,19 @@ export function createApp(options: CreateAppOptions = {}): Express {
       : [];
     response.json({ data: { snapshotId: snapshot?.id ?? null, items } });
   });
-  api.get('/analytics/continuity', (request, response) => {
-    const items = findContinuitySignals(manager.operational, {
+  api.get('/analytics/continuity', asyncRoute(async (request, response) => {
+    const items = await jobs.run('continuity mining', () => runContinuityMining(manager, {
       corpusKind: requestedCorpus(request.query.corpusKind) as CorpusKind,
       limit: integerQuery(request.query.limit, 'limit'),
-    });
+    }));
     response.json({ data: { items, notice: 'Candidate evidence - not a proven research gap' } });
+  }));
+  api.post('/evaluation/runs', (request, response) => {
+    response.status(201).json({ data: runEvaluation(manager, request.body) });
+  });
+  api.get('/evaluation/runs/:id/:format', (request, response) => {
+    const artifact = evaluationArtifactPath(manager, String(request.params.id), String(request.params.format));
+    response.download(artifact);
   });
   api.post('/relationships', (request, response) => {
     const { sourceThesisId, targetThesisId, relationshipType = 'related', reviewState = 'candidate' } = request.body ?? {};
@@ -540,22 +625,22 @@ export function createApp(options: CreateAppOptions = {}): Express {
           now,
           now,
         );
-      const revision = manager.operational
-        .prepare('UPDATE corpus_state SET source_revision = source_revision + 1, updated_at = ? WHERE singleton = 1 RETURNING source_revision')
-        .get(now) as { source_revision: number };
+      manager.operational
+        .prepare('UPDATE corpus_state SET relationship_revision = relationship_revision + 1, updated_at = ? WHERE singleton = 1')
+        .run(now);
       writeAuditEvent(manager.operational, {
         eventType: 'relationship.updated',
         entityType: 'relationship',
         entityId: relationshipId,
-        corpusRevision: revision.source_revision,
+        corpusRevision: getCorpusRevision(manager.operational),
         details: { sourceThesisId, targetThesisId, reviewState },
       });
     });
     response.status(201).json({ data: { id: relationshipId, sourceThesisId, targetThesisId, relationshipType, reviewState } });
   });
-  api.post('/search/repair', (request, response) => {
-    response.json({ data: repairFts(manager.operational) });
-  });
+  api.post('/search/repair', asyncRoute(async (_request, response) => {
+    response.json({ data: await jobs.run('search index repair', () => repairFts(manager.operational)) });
+  }));
   api.post('/pql/execute', (request, response) => {
     const input = request.body as PqlExecuteInput;
     if (!input || typeof input.query !== 'string') throw new AppError(400, 'PQL_QUERY_REQUIRED', 'query must be text.', { field: 'query' });
@@ -566,11 +651,50 @@ export function createApp(options: CreateAppOptions = {}): Express {
       }),
     });
   });
+  api.get('/pql/saved', (_request, response) => {
+    const items = manager.operational
+      .prepare(
+        `SELECT id, name, query_text AS queryText, created_at AS createdAt, updated_at AS updatedAt
+         FROM saved_pql_queries ORDER BY name COLLATE NOCASE, id`,
+      )
+      .all();
+    response.json({ data: { items } });
+  });
+  api.post('/pql/saved', (request, response) => {
+    const name = typeof request.body?.name === 'string' ? request.body.name.trim() : '';
+    const queryText = typeof request.body?.queryText === 'string' ? request.body.queryText.trim() : '';
+    if (!name || name.length > 100) throw new AppError(400, 'PQL_SAVED_NAME', 'Saved query names must be between 1 and 100 characters.');
+    compilePql(queryText, { corpusKind: requestedCorpus(request.body?.corpusKind) as CorpusKind });
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    manager.operational
+      .prepare('INSERT INTO saved_pql_queries(id, name, query_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, name, queryText, now, now);
+    response.status(201).json({ data: { id, name, queryText, createdAt: now, updatedAt: now } });
+  });
+  api.patch('/pql/saved/:id', (request, response) => {
+    const existing = manager.operational
+      .prepare('SELECT id, name, query_text AS queryText FROM saved_pql_queries WHERE id = ?')
+      .get(request.params.id) as { id: string; name: string; queryText: string } | undefined;
+    if (!existing) throw new AppError(404, 'PQL_SAVED_NOT_FOUND', 'The saved PQL query was not found.');
+    const name = request.body?.name === undefined ? existing.name : typeof request.body.name === 'string' ? request.body.name.trim() : '';
+    const queryText = request.body?.queryText === undefined ? existing.queryText : typeof request.body.queryText === 'string' ? request.body.queryText.trim() : '';
+    if (!name || name.length > 100) throw new AppError(400, 'PQL_SAVED_NAME', 'Saved query names must be between 1 and 100 characters.');
+    compilePql(queryText, { corpusKind: requestedCorpus(request.body?.corpusKind) as CorpusKind });
+    const now = new Date().toISOString();
+    manager.operational.prepare('UPDATE saved_pql_queries SET name = ?, query_text = ?, updated_at = ? WHERE id = ?').run(name, queryText, now, existing.id);
+    response.json({ data: { id: existing.id, name, queryText, updatedAt: now } });
+  });
+  api.delete('/pql/saved/:id', (request, response) => {
+    const deleted = manager.operational.prepare('DELETE FROM saved_pql_queries WHERE id = ?').run(request.params.id);
+    if (deleted.changes === 0) throw new AppError(404, 'PQL_SAVED_NOT_FOUND', 'The saved PQL query was not found.');
+    response.status(204).end();
+  });
   api.get('/backups', asyncRoute(async (_request, response) => {
     response.json({ data: { items: await listBackups(manager) } });
   }));
   api.post('/backups', asyncRoute(async (_request, response) => {
-    response.status(201).json({ data: await backupCorpus(manager) });
+    response.status(201).json({ data: await jobs.run('backup creation', () => backupCorpus(manager)) });
   }));
   api.get('/settings', (_request, response) => response.json({ data: readSettings(manager) }));
   api.patch('/settings', (request, response) => response.json({ data: updateSettings(manager, request.body as Partial<SettingsData>) }));

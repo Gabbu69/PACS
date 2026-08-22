@@ -77,6 +77,7 @@ describe('client route rendering', () => {
     ['/related', 'Compare related studies.'],
     ['/analytics', 'Read patterns with source context.'],
     ['/pql', 'Query the archive with PQL.'],
+    ['/evaluation', 'Measure retrieval before making claims.'],
     ['/settings', 'Local storage and backups.'],
     ['/route-that-does-not-exist', 'Page not found.'],
   ])('renders %s through App-owned BrowserRouter', async (route, heading) => {

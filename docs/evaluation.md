@@ -13,6 +13,12 @@ Record each corpus in a local, non-committed manifest containing a stable docume
 
 Freeze the corpus and verification states before comparing runs. Do not mix synthetic and real results or generalize findings from this small prototype to the institution.
 
+## Offline Evaluation Workbench
+
+The `/evaluation` screen accepts a bounded local `EvaluationJudgmentSet`, requires an exact current corpus revision, and executes deterministic search and related-pair cases. It records the Git commit, corpus-manifest SHA-256, algorithm versions, raw rankings, and Precision@1/3/5/10 numerators. Outputs are written beneath the Git-ignored `data/evaluation/<run-id>/` directory as JSON and CSV.
+
+The synthetic corpus is suitable for workflow verification only. Final thesis relevance claims require a permitted real corpus and adviser-approved judgments whose thresholds were registered before results were visible. Related-pair judgments are preserved as human labels; PACS does not manufacture a pass/fail threshold from a cosine score.
+
 ## Repository and evidence handling
 
 Measure:
@@ -131,3 +137,5 @@ Evidence artifact location:
 ```
 
 Preserve raw observations locally, redact sensitive content, and distinguish measured evidence from expectation.
+
+Start from [`evaluation-judgment-template.json`](evaluation-judgment-template.json), replace the placeholder revision and identifiers with the frozen local corpus values, and keep completed judgment files out of Git.

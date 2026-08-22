@@ -45,6 +45,11 @@ describe('PQL lexer and diagnostics', () => {
   it('bounds source size before tokenization work', () => {
     expect(() => lexPql(`FIND RESEARCH ${' '.repeat(10_001)}`)).toThrow(/10,000/);
   });
+
+  it('bounds token count before pathological input reaches the parser', () => {
+    const predicates = Array.from({ length: 70 }, (_, index) => `title = "item ${index}"`).join(' OR ');
+    expect(() => lexPql(`FIND RESEARCH WHERE ${predicates}`)).toThrow(/at most 256 tokens/i);
+  });
 });
 
 describe('PQL parser precedence', () => {
@@ -75,6 +80,11 @@ describe('PQL parser precedence', () => {
       left: { kind: 'logical', operator: 'OR' },
       right: { kind: 'predicate', field: 'method' },
     });
+  });
+
+  it('bounds recursive parenthesis nesting', () => {
+    const query = `FIND RESEARCH WHERE ${'('.repeat(13)}year = 2024${')'.repeat(13)}`;
+    expect(() => parsePql(query)).toThrow(/nested groups/i);
   });
 
   it('applies deterministic defaults', () => {
@@ -140,6 +150,16 @@ describe('PQL semantic validation and planning', () => {
     ]);
     expect(compiled.plan.hasRelativeRelevance).toBe(true);
     expect((compiled.plan.sql.match(/\?/g) ?? []).length).toBe(compiled.plan.parameters.length);
+  });
+
+  it('bounds semantic predicate count', () => {
+    const predicates = Array.from({ length: 33 }, (_, index) => `year = ${1990 + index}`).join(' OR ');
+    try {
+      compilePql(`FIND RESEARCH WHERE ${predicates}`);
+      throw new Error('Expected predicate complexity validation to fail.');
+    } catch (error) {
+      expect(error).toMatchObject({ code: 'PQL_COMPLEXITY', status: 400 });
+    }
   });
 });
 

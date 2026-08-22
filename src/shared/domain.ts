@@ -96,6 +96,17 @@ export interface SearchHit extends ThesisSummary {
   score: number;
   scoreKind: 'relative_bm25_rank';
   excerpt: string;
+  evidenceRef: {
+    type: 'metadata' | 'keyword' | 'concept' | 'section' | 'page';
+    id: string;
+    matchedField: string;
+    section: string | null;
+    pageStart: number | null;
+    pageEnd: number | null;
+  };
+  matchedTerms: string[];
+  matchedField: string;
+  corpusRevision: number;
   evidence: Array<{
     matchedField: string;
     section: string | null;
@@ -120,8 +131,15 @@ export interface RelatedThesis {
 }
 
 export interface ContinuitySignal {
+  id: string;
   term: string;
   thesisCount: number;
+  runId: string;
+  algorithmVersion: string;
+  score: number;
+  documentFrequency: number;
+  phraseKind: 'unigram' | 'bigram' | 'trigram';
+  explanation: string;
   sources: Array<{
     thesisId: string;
     title: string | null;

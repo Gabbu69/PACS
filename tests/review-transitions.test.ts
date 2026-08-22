@@ -8,6 +8,7 @@ import {
   verifyThesis,
 } from '../src/server/theses.js';
 import { createTestPacs } from './helpers/temp-pacs.js';
+import { refreshFtsThesis } from '../src/server/search/fts.js';
 
 function seedReviewableThesis(
   database: ReturnType<typeof createTestPacs>['databases']['operational'],
@@ -39,6 +40,18 @@ function seedReviewableThesis(
       options.permissionAttested === false ? 0 : 1,
       now,
     );
+  database
+    .prepare(
+      `INSERT INTO source_pages(
+        id, source_file_id, thesis_id, page_number, extracted_text, review_state
+      ) VALUES (?, ?, ?, 1, ?, 'needs_review')`,
+    )
+    .run(
+      'page-review-1',
+      'source-review-1',
+      thesisId,
+      'Synthetic source-linked abstract.',
+    );
   if (options.withSection !== false) {
     database
       .prepare(
@@ -57,13 +70,7 @@ function simpleSearchRefresh(
   database: ReturnType<typeof createTestPacs>['databases']['operational'],
   thesisId: string,
 ): void {
-  database.prepare('DELETE FROM thesis_fts WHERE thesis_id = ?').run(thesisId);
-  database
-    .prepare(
-      `INSERT INTO thesis_fts(thesis_id, title, abstract)
-       SELECT id, title, abstract FROM theses WHERE id = ? AND status = 'verified'`,
-    )
-    .run(thesisId);
+  refreshFtsThesis(database, thesisId);
 }
 
 describe('review-state evidence boundary', () => {
@@ -168,6 +175,38 @@ describe('review-state evidence boundary', () => {
       status: 'draft',
       reviewState: 'needs_review',
     });
+  });
+
+  it('rejects page-less and out-of-range section evidence', () => {
+    const pageLess = createTestPacs();
+    const first = seedReviewableThesis(pageLess.databases.operational);
+    pageLess.databases.operational
+      .prepare('UPDATE research_sections SET source_page_start = NULL, source_page_end = NULL WHERE id = ?')
+      .run(first.sectionId);
+    expect(() =>
+      verifyThesis(
+        pageLess.databases.operational,
+        first.thesisId,
+        { sectionIds: [first.sectionId] },
+        simpleSearchRefresh,
+      ),
+    ).toThrow(/source page/i);
+    pageLess.cleanup();
+
+    const outOfRange = createTestPacs();
+    const second = seedReviewableThesis(outOfRange.databases.operational);
+    outOfRange.databases.operational
+      .prepare('UPDATE research_sections SET source_page_start = 2, source_page_end = 2 WHERE id = ?')
+      .run(second.sectionId);
+    expect(() =>
+      verifyThesis(
+        outOfRange.databases.operational,
+        second.thesisId,
+        { sectionIds: [second.sectionId] },
+        simpleSearchRefresh,
+      ),
+    ).toThrow(/within the source PDF/i);
+    outOfRange.cleanup();
   });
 
   it('rejects stale revisions without mutating the thesis', () => {

@@ -12,6 +12,22 @@ afterEach(() => {
 });
 
 describe('PQL workbench evidence boundaries', () => {
+  it('allows Tab and Shift+Tab to leave the editor', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { items: [] } }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/pql']}>
+        <PqlWorkbenchPage />
+      </MemoryRouter>,
+    );
+    const editor = screen.getByRole('textbox', { name: 'PQL query' });
+    editor.focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Run through interpreter' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(editor).toHaveFocus();
+  });
+
   it('renders a real 4xx diagnostic and never substitutes synthetic result rows', async () => {
     vi.stubGlobal(
       'fetch',

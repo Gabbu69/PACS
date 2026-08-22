@@ -132,6 +132,7 @@ try {
         '/theses/direct-refresh-probe',
         '/related',
         '/analytics',
+        '/evaluation',
         '/pql',
         '/settings',
         '/route-that-does-not-exist'

@@ -10,6 +10,7 @@ const ThesisDetailPage = lazy(() => import('./pages/ThesisDetailPage'));
 const RelatedComparePage = lazy(() => import('./pages/RelatedComparePage'));
 const AnalyticsContinuityPage = lazy(() => import('./pages/AnalyticsContinuityPage'));
 const PqlWorkbenchPage = lazy(() => import('./pages/PqlWorkbenchPage'));
+const EvaluationWorkbenchPage = lazy(() => import('./pages/EvaluationWorkbenchPage'));
 const SettingsBackupPage = lazy(() => import('./pages/SettingsBackupPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
@@ -33,6 +34,7 @@ export default function App() {
             <Route path="related" element={<RelatedComparePage />} />
             <Route path="analytics" element={<AnalyticsContinuityPage />} />
             <Route path="pql" element={<PqlWorkbenchPage />} />
+            <Route path="evaluation" element={<EvaluationWorkbenchPage />} />
             <Route path="settings" element={<SettingsBackupPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

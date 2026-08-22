@@ -7,12 +7,15 @@ const OPERATOR_TOKENS: Partial<Record<TokenType, PqlComparisonOperator>> = {
   CONTAINS: 'CONTAINS', MATCHES: 'MATCHES',
 };
 
+export const MAX_PQL_NESTING = 12;
+
 function combinedLocation(left: SourceLocation, right: SourceLocation): SourceLocation {
   return { ...left, length: right.offset + right.length - left.offset };
 }
 
 class Parser {
   private index = 0;
+  private parenthesisDepth = 0;
   constructor(private readonly tokens: Token[]) {}
 
   private current(): Token { return this.tokens[this.index]!; }
@@ -73,9 +76,19 @@ class Parser {
   }
   private parsePrimary(): PqlExpression {
     if (this.match('LEFT_PAREN')) {
-      const expression = this.parseOr();
-      this.consume('RIGHT_PAREN', 'Expected a closing parenthesis.');
-      return expression;
+      this.parenthesisDepth += 1;
+      if (this.parenthesisDepth > MAX_PQL_NESTING) {
+        throw new AppError(400, 'PQL_COMPLEXITY', `PQL supports at most ${MAX_PQL_NESTING} nested groups.`, {
+          location: this.previous().location,
+        });
+      }
+      try {
+        const expression = this.parseOr();
+        this.consume('RIGHT_PAREN', 'Expected a closing parenthesis.');
+        return expression;
+      } finally {
+        this.parenthesisDepth -= 1;
+      }
     }
     const field = this.consume('IDENTIFIER', 'Expected a research field in WHERE.');
     const operatorToken = this.current();

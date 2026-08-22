@@ -1,4 +1,4 @@
-import { KeyboardEvent, useState } from 'react';
+import { KeyboardEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,6 +15,8 @@ import {
   ScanSearch,
   ShieldCheck,
   Sparkles,
+  Save,
+  Trash2,
   TerminalSquare,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -29,7 +31,7 @@ import {
 import { ApiError, api } from '../lib/api';
 import { demoPqlResult } from '../lib/demo';
 import { safeTitle } from '../lib/format';
-import type { PqlResult } from '../lib/types';
+import type { PqlResult, SavedPqlQuery } from '../lib/types';
 
 const initialQuery =
   'FIND RESEARCH\nWHERE year >= 2023\nAND TEXT MATCHES "offline"\nSORT BY relevance\nLIMIT 10';
@@ -73,6 +75,16 @@ export default function PqlWorkbenchPage() {
   const [state, setState] = useState<'idle' | 'working' | 'ready' | 'demo' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [activeInspector, setActiveInspector] = useState<'tokens' | 'ast' | 'plan'>('tokens');
+  const [savedQueries, setSavedQueries] = useState<SavedPqlQuery[]>([]);
+  const [savedName, setSavedName] = useState('');
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const inspectorRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.getSavedPqlQueries(controller.signal).then(setSavedQueries).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   const execute = async () => {
     if (!query.trim()) {
@@ -104,14 +116,48 @@ export default function PqlWorkbenchPage() {
       event.preventDefault();
       void execute();
     }
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      const target = event.currentTarget;
-      const start = target.selectionStart;
-      const end = target.selectionEnd;
-      const next = `${query.slice(0, start)}  ${query.slice(end)}`;
-      setQuery(next);
-      requestAnimationFrame(() => target.setSelectionRange(start + 2, start + 2));
+  };
+
+  const moveInspectorTab = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const tabs = ['tokens', 'ast', 'plan'] as const;
+    const next = event.key === 'ArrowRight'
+      ? (index + 1) % tabs.length
+      : event.key === 'ArrowLeft'
+        ? (index - 1 + tabs.length) % tabs.length
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? tabs.length - 1
+            : null;
+    if (next === null) return;
+    event.preventDefault();
+    setActiveInspector(tabs[next]!);
+    inspectorRefs.current[next]?.focus();
+  };
+
+  const saveCurrentQuery = async () => {
+    if (!savedName.trim()) {
+      setSavedMessage('Enter a short name before saving this query.');
+      return;
+    }
+    try {
+      const saved = await api.savePqlQuery(savedName.trim(), query);
+      setSavedQueries((current) => [...current, saved].sort((left, right) => left.name.localeCompare(right.name)));
+      setSavedName('');
+      setSavedMessage('Query text saved locally. No hidden SQL plan was stored.');
+    } catch (reason) {
+      setSavedMessage(reason instanceof Error ? reason.message : 'The query could not be saved.');
+    }
+  };
+
+  const deleteSavedQuery = async (saved: SavedPqlQuery) => {
+    if (!window.confirm(`Delete the saved query “${saved.name}”?`)) return;
+    try {
+      await api.deleteSavedPqlQuery(saved.id);
+      setSavedQueries((current) => current.filter((item) => item.id !== saved.id));
+      setSavedMessage('Saved query removed.');
+    } catch (reason) {
+      setSavedMessage(reason instanceof Error ? reason.message : 'The saved query could not be removed.');
     }
   };
 
@@ -246,6 +292,33 @@ export default function PqlWorkbenchPage() {
               ))}
             </div>
           </div>
+
+          <div className="saved-query-library">
+            <div className="saved-query-library__save">
+              <label>
+                <span>Save current query</span>
+                <input value={savedName} maxLength={100} placeholder="e.g. Recent offline studies" onChange={(event) => setSavedName(event.target.value)} />
+              </label>
+              <button className="button button--secondary" type="button" onClick={() => void saveCurrentQuery()}>
+                <Save aria-hidden="true" /> Save query text
+              </button>
+            </div>
+            {savedQueries.length ? (
+              <ul>
+                {savedQueries.map((saved) => (
+                  <li key={saved.id}>
+                    <button type="button" onClick={() => { setQuery(saved.queryText); setSavedMessage(`Loaded ${saved.name}.`); }}>
+                      <strong>{saved.name}</strong><small>{saved.queryText.split('\n')[0]}</small>
+                    </button>
+                    <button className="icon-button" type="button" aria-label={`Delete ${saved.name}`} onClick={() => void deleteSavedQuery(saved)}>
+                      <Trash2 aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p>No saved queries yet.</p>}
+            {savedMessage ? <span className="saved-query-library__message" role="status">{savedMessage}</span> : null}
+          </div>
         </Panel>
 
         <aside className="grammar-card" aria-labelledby="grammar-card-title">
@@ -318,35 +391,56 @@ export default function PqlWorkbenchPage() {
           <>
             <div className="inspector-tabs" role="tablist" aria-label="PQL interpreter output">
               <button
+                ref={(element) => { inspectorRefs.current[0] = element; }}
+                id="pql-tab-tokens"
                 type="button"
                 role="tab"
                 aria-selected={activeInspector === 'tokens'}
+                aria-controls="pql-inspector-panel"
+                tabIndex={activeInspector === 'tokens' ? 0 : -1}
                 className={cx(activeInspector === 'tokens' && 'is-active')}
                 onClick={() => setActiveInspector('tokens')}
+                onKeyDown={(event) => moveInspectorTab(event, 0)}
               >
                 <Code2 aria-hidden="true" /> Tokens
               </button>
               <button
+                ref={(element) => { inspectorRefs.current[1] = element; }}
+                id="pql-tab-ast"
                 type="button"
                 role="tab"
                 aria-selected={activeInspector === 'ast'}
+                aria-controls="pql-inspector-panel"
+                tabIndex={activeInspector === 'ast' ? 0 : -1}
                 className={cx(activeInspector === 'ast' && 'is-active')}
                 onClick={() => setActiveInspector('ast')}
+                onKeyDown={(event) => moveInspectorTab(event, 1)}
               >
                 <FileJson2 aria-hidden="true" /> AST
               </button>
               <button
+                ref={(element) => { inspectorRefs.current[2] = element; }}
+                id="pql-tab-plan"
                 type="button"
                 role="tab"
                 aria-selected={activeInspector === 'plan'}
+                aria-controls="pql-inspector-panel"
+                tabIndex={activeInspector === 'plan' ? 0 : -1}
                 className={cx(activeInspector === 'plan' && 'is-active')}
                 onClick={() => setActiveInspector('plan')}
+                onKeyDown={(event) => moveInspectorTab(event, 2)}
               >
                 <Route aria-hidden="true" /> Safe plan
               </button>
             </div>
 
-            <div className="inspector-sheet" role="tabpanel" tabIndex={0}>
+            <div
+              className="inspector-sheet"
+              id="pql-inspector-panel"
+              role="tabpanel"
+              aria-labelledby={`pql-tab-${activeInspector}`}
+              tabIndex={0}
+            >
               {activeInspector === 'tokens' ? (
                 result.tokens?.length ? (
                   <div className="token-table" role="table" aria-label="PQL tokens">
@@ -389,6 +483,9 @@ export default function PqlWorkbenchPage() {
                       line {diagnostic.line ?? '—'}, column {diagnostic.column ?? '—'}
                       {diagnostic.hint ? ` · ${diagnostic.hint}` : ''}
                     </small>
+                    {diagnostic.line ? (
+                      <pre className="diagnostic-caret"><code>{query.split('\n')[diagnostic.line - 1] ?? ''}{'\n'}{' '.repeat(Math.max(0, (diagnostic.column ?? 1) - 1))}^</code></pre>
+                    ) : null}
                   </div>
                 ))}
               </div>

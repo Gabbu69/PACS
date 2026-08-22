@@ -7,10 +7,11 @@ The source thesis is always authoritative. PACS does not invent missing fields, 
 ## Thesis contribution
 
 - **Web development:** a React/Vite research repository served by a local Express API.
-- **Data mining:** SQLite FTS5/BM25, TF-IDF, cosine similarity, frequencies, co-occurrence, and trends.
-- **Data warehousing:** a separately migrated SQLite analytical database populated only from eligible verified evidence through logged ETL runs.
-- **Compiler and interpreter:** PQL follows lexer → parser → AST → semantic validation → whitelisted plan → prepared execution.
+- **Data mining:** evidence-segment SQLite FTS5/BM25, corpus-wide TF-IDF/cosine similarity, versioned phrase continuity, frequencies, co-occurrence, and trends.
+- **Data warehousing:** a separately migrated SQLite analytical database populated only from eligible verified evidence through logged, reconciled ETL runs with a visible run ledger.
+- **Compiler and interpreter:** PQL follows lexer → parser → AST → semantic validation → whitelisted plan → prepared execution, with bounded complexity and a local saved-query library.
 - **Academic continuity:** related-study and recurring-evidence views remain linked to source excerpts/pages and are labeled as candidate evidence, not proven gaps.
+- **Evaluation:** the offline workbench freezes a corpus revision and records raw rankings, Precision@K numerators, corpus/algorithm fingerprints, and ignored JSON/CSV artifacts.
 
 Normal operation has no cloud, CDN, external API, OCR, model, or Internet dependency. PACS binds to `127.0.0.1` and stores its databases and PDFs locally.
 
@@ -115,6 +116,7 @@ Validate a backup without changing runtime files:
 - [Data dictionary](docs/data-dictionary.md)
 - [PQL language guide](docs/pql.md)
 - [Evaluation protocol](docs/evaluation.md)
+- [Evaluation judgment template](docs/evaluation-judgment-template.json)
 - [Defense/demo guide](docs/demo-guide.md)
 - [Security and offline operations](docs/security-offline.md)
 - [Figma handoff](docs/figma-handoff.md)

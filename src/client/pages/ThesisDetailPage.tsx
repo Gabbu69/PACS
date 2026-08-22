@@ -10,7 +10,7 @@ import {
   Fingerprint,
   Network,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PdfViewer from '../components/PdfViewer';
 import {
   DataMarker,
@@ -138,6 +138,7 @@ function SectionNotebook({ sections }: { sections: ThesisSection[] }) {
 
 export default function ThesisDetailPage() {
   const { thesisId = '' } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const remote = useRemoteData({
     load: (signal) => api.getThesis(thesisId, signal),
     demo: { ...demoThesisDetail, id: thesisId || demoThesisDetail.id },
@@ -145,7 +146,12 @@ export default function ThesisDetailPage() {
     dependencies: [thesisId],
   });
   const detail = normalizeDetail(remote.data);
-  const [evidencePage, setEvidencePage] = useState<number | null>(null);
+  const requestedPage = Number(searchParams.get('page'));
+  const evidencePage = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : null;
+  const setEvidencePage = (page: number | null) => {
+    if (page && page > 0) setSearchParams({ page: String(page) }, { replace: true });
+    else setSearchParams({}, { replace: true });
+  };
 
   const initialEvidencePage = useMemo(() => {
     return evidencePage ?? detail?.evidence.find((item) => item.page)?.page ?? 1;

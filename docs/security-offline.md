@@ -53,13 +53,22 @@ A PACS backup is a directory beneath `backups/` with a manifest and these logica
     theses/...
 ```
 
-The version 1 manifest is JSON with this exact shape:
+The version 1 manifest includes application compatibility and migration fingerprints:
 
 ```json
 {
   "format": "pacs-backup-v1",
   "schemaVersion": 1,
   "createdAt": "2026-08-20T00:00:00.000Z",
+  "applicationVersion": "1.0.0",
+  "migrationFingerprints": {
+    "operational": [
+      { "name": "001_core.sql", "sha256": "<64 lowercase hex characters>" }
+    ],
+    "warehouse": [
+      { "name": "001_core.sql", "sha256": "<64 lowercase hex characters>" }
+    ]
+  },
   "sourceRevision": 12,
   "files": [
     { "path": "data/pacs.db", "sha256": "<64 lowercase hex characters>", "bytes": 1234 }
@@ -67,7 +76,7 @@ The version 1 manifest is JSON with this exact shape:
 }
 ```
 
-`sourceRevision` may be absent when validating an older version 1 backup. File paths are relative, POSIX-style paths. The two database files are mandatory; `storage/theses/**` entries are optional when the corpus contains no stored PDFs. A backup is usable only after SQLite-consistent copies and every manifest payload pass regular-file, allowlist, byte-length, and SHA-256 validation. The manifest does not currently carry an application version or migration ledger, so post-restore migration and SQLite integrity checks remain mandatory.
+`sourceRevision`, `applicationVersion`, and `migrationFingerprints` may be absent when validating an older version 1 backup. File paths are relative, POSIX-style paths. The two database files are mandatory; `storage/theses/**` entries are optional when the corpus contains no stored PDFs. A backup is usable only after SQLite-consistent copies and every manifest payload pass regular-file, allowlist, byte-length, and SHA-256 validation. Compatibility metadata assists diagnosis but never replaces post-restore migration and SQLite integrity checks. Unknown or invalid backup state is displayed as unknown/failed, never silently upgraded to verified.
 
 Keep at least two generations on a separate permitted local medium when possible. Never treat a backup as verified until a restore drill succeeds.
 

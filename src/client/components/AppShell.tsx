@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Braces,
+  ClipboardCheck,
   FileUp,
   Home,
   Menu,
@@ -30,6 +31,7 @@ const primaryNavigation: readonly NavigationItem[] = [
   { to: '/import', label: 'Import', icon: FileUp },
   { to: '/related', label: 'Compare', icon: Network },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/evaluation', label: 'Evaluate', icon: ClipboardCheck },
   { to: '/pql', label: 'PQL', icon: Braces },
 ];
 
@@ -88,11 +90,30 @@ export default function AppShell() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const status = useRemoteData({
     load: api.getSystemStatus,
     demo: demoSystemStatus,
     isEmpty: () => false,
   });
+
+  useEffect(() => {
+    const routeTitle = location.pathname === '/'
+      ? 'Research Desk'
+      : location.pathname.startsWith('/theses/')
+        ? 'Thesis Record'
+        : ({
+            '/repository': 'Repository',
+            '/import': 'Import and Verification',
+            '/related': 'Related Studies',
+            '/analytics': 'Analytics and Continuity',
+            '/evaluation': 'Offline Evaluation',
+            '/pql': 'PQL Workbench',
+            '/settings': 'Settings and Backup',
+          } as Record<string, string>)[location.pathname] ?? 'Page Not Found';
+    document.title = `${routeTitle} · PACS`;
+    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -277,7 +298,7 @@ export default function AppShell() {
       ) : null}
 
       <div className="workspace-frame">
-        <main className="main-content" id="main-content" tabIndex={-1}>
+        <main ref={mainRef} className="main-content" id="main-content" tabIndex={-1}>
           <Outlet />
         </main>
         <footer className="app-footer">

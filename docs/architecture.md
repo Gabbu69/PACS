@@ -24,7 +24,7 @@ data/pacs_warehouse.db
 analytical dimensions, facts, bridges, run state
 ```
 
-During normal use, only `start-pacs.cmd` and the browser need to run. Import, FTS repair, ETL, similarity refresh, backup, and benchmark work execute as bounded jobs in the same application or a maintenance command. SQLite serializes write transactions; operators should still avoid launching overlapping maintenance commands on constrained hardware.
+During normal use, only `start-pacs.cmd` and the browser need to run. Import, FTS repair, ETL, similarity refresh, continuity mining, backup, and benchmark work execute as bounded jobs in the same application or a maintenance command. One in-process coordinator serializes these heavy jobs and returns `409 JOB_BUSY` with recovery guidance when another is active.
 
 ## Evidence lifecycle
 
@@ -55,10 +55,12 @@ Readers can continue using the last completed snapshot if a refresh fails. A fai
 
 ## Search, mining, and PQL
 
-- FTS5 indexes an allowlist of eligible content and returns BM25-ranked matches with source context.
-- TF-IDF uses a small, deterministic corpus vocabulary. Cosine similarity returns an explanation such as shared weighted terms; a score is never human confirmation.
+- FTS5 stores one repairable row per eligible metadata, concept, section, keyword, or approved-page evidence segment. BM25 results therefore carry a stable evidence reference, matched terms, field, page/section context, corpus revision, and distinct-thesis pagination.
+- TF-IDF uses one deterministic corpus-wide vocabulary per corpus revision. Related Studies and Compare reuse that same model and cached pair score. Cosine similarity returns shared weighted terms; a score is never human confirmation.
 - Frequency, co-occurrence, and year trends run against the analytical snapshot.
 - PQL never evaluates input as SQL or JavaScript. The grammar produces an AST; semantic analysis resolves allowlisted fields/operators; the planner emits parameterized query operations.
+
+Continuity mining creates versioned phrase-level candidates from verified limitations and recommendations, persists run metadata and evidence in the analytical database, and retains the mandatory non-gap disclaimer. The Evaluation Workbench freezes a corpus revision, accepts bounded local judgment JSON, records raw rankings and Precision@K numerators, and writes ignored JSON/CSV evidence artifacts.
 
 Normal graphical screens and PQL use the same evidence policy. PQL is a reproducible alternate interface, not a security bypass.
 
