@@ -1,0 +1,271 @@
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink-950: #eef6f4;
+  --ink-900: #e1ebe8;
+  --ink-800: #c9d7d4;
+  --ink-700: #afbfbc;
+  --ink-600: #93a6a2;
+  --ink-500: #788d88;
+  --ink-400: #657a76;
+  --ink-300: #526661;
+  --ink-200: #3b4d49;
+  --ink-100: #23332f;
+  --paper-50: #111b20;
+  --paper-100: #152126;
+  --paper-150: #0c1418;
+  --paper-200: #1b282e;
+  --paper-300: #2b3b42;
+  --border: var(--paper-300);
+  --teal-800: #9edbd2;
+  --teal-700: #86cdc2;
+  --teal-600: #68afa5;
+  --teal-200: #335a55;
+  --teal-100: #193431;
+  --ochre-800: #efc5a8;
+  --ochre-700: #e3ad87;
+  --ochre-600: #cf936d;
+  --ochre-300: #b97855;
+  --ochre-100: #38271f;
+  --plum-700: #d4b6ce;
+  --plum-100: #342633;
+  --danger-700: #f0a097;
+  --danger-100: #3b201f;
+  --success-700: #8dd7ae;
+  --success-100: #183326;
+  --shadow-soft: 0 24px 60px rgba(0, 0, 0, 0.28);
+  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.24);
+  scrollbar-color: #3c514d var(--paper-150);
+}
+
+.theme-transitioning body,
+.theme-transitioning .app-topbar,
+.theme-transitioning .mobile-drawer,
+.theme-transitioning .paper-panel,
+.theme-transitioning .catalog-record,
+.theme-transitioning .workflow-board__shortcuts,
+.theme-transitioning .workflow-board__evidence-stage,
+.theme-transitioning .evidence-stage-card,
+.theme-transitioning input,
+.theme-transitioning select,
+.theme-transitioning textarea,
+.theme-transitioning button,
+.theme-transitioning a {
+  transition-duration: 240ms;
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.theme-transitioning::view-transition-old(root) {
+  animation: none;
+}
+
+html.theme-transitioning::view-transition-new(root) {
+  animation: pacs-theme-reveal 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes pacs-theme-reveal {
+  from {
+    clip-path: circle(0 at var(--theme-x, 92%) var(--theme-y, 32px));
+  }
+
+  to {
+    clip-path: circle(150vmax at var(--theme-x, 92%) var(--theme-y, 32px));
+  }
+}
+
+.theme-toggle {
+  position: relative;
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  color: var(--ink-700);
+  background: var(--paper-50);
+  border: 1px solid var(--paper-300);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.theme-toggle:hover {
+  color: var(--teal-800);
+  background: var(--teal-100);
+  border-color: var(--teal-200);
+}
+
+.theme-toggle:active {
+  transform: scale(0.92) rotate(-3deg);
+}
+
+.theme-toggle:disabled {
+  cursor: wait;
+}
+
+.theme-toggle__orbit {
+  position: relative;
+  display: block;
+  width: 20px;
+  height: 20px;
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.theme-toggle__icon {
+  position: absolute;
+  inset: 0;
+  width: 20px;
+  height: 20px;
+  transition: opacity 180ms ease, transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.theme-toggle__moon {
+  opacity: 1;
+  transform: rotate(0) scale(1);
+}
+
+.theme-toggle__sun {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.58);
+}
+
+:root[data-theme='dark'] .theme-toggle__orbit {
+  transform: rotate(180deg);
+}
+
+:root[data-theme='dark'] .theme-toggle__moon {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.58);
+}
+
+:root[data-theme='dark'] .theme-toggle__sun {
+  opacity: 1;
+  transform: rotate(-180deg) scale(1);
+}
+
+:root[data-theme='dark'] .app-topbar {
+  background: rgba(12, 20, 24, 0.9);
+}
+
+:root[data-theme='dark'] .pacs-brand__mark {
+  background: #f8fbfa;
+  border-color: #41545a;
+}
+
+:root[data-theme='dark'] .button--primary {
+  color: #0c171a;
+  background: #8bd2c7;
+  border-color: #8bd2c7;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+}
+
+:root[data-theme='dark'] .button--primary:not(:disabled):hover {
+  color: #071012;
+  background: #a2e0d6;
+  border-color: #a2e0d6;
+}
+
+:root[data-theme='dark'] .button--secondary:not(:disabled):hover,
+:root[data-theme='dark'] .folio-card:hover,
+:root[data-theme='dark'] .search-field input,
+:root[data-theme='dark'] .import-dropzone__icon,
+:root[data-theme='dark'] .tag--contribution {
+  background: var(--paper-50);
+}
+
+:root[data-theme='dark'] .workflow-board::before {
+  opacity: 0.42;
+}
+
+:root[data-theme='dark'] .readiness-metric {
+  background: rgba(12, 20, 24, 0.42);
+  border-color: rgba(104, 175, 165, 0.24);
+}
+
+:root[data-theme='dark'] .workflow-board__evidence-stage {
+  background: rgba(17, 27, 32, 0.88);
+}
+
+:root[data-theme='dark'] .evidence-stage__wash {
+  background: linear-gradient(145deg, rgba(25, 52, 49, 0.82), rgba(17, 27, 32, 0.72) 54%, rgba(56, 39, 31, 0.54));
+}
+
+:root[data-theme='dark'] .evidence-stage-card {
+  background: rgba(21, 33, 38, 0.97);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.34);
+}
+
+:root[data-theme='dark'] .evidence-stage-card--continuity,
+:root[data-theme='dark'] .continuity-card {
+  background: #2b211c;
+  border-color: #624936;
+}
+
+:root[data-theme='dark'] .evidence-stage-card--freshness {
+  background: rgba(17, 27, 32, 0.98);
+}
+
+:root[data-theme='dark'] .pdf-stage {
+  background-color: #222c30;
+}
+
+:root[data-theme='dark'] :is(
+  .daily-brief,
+  .source-ticket,
+  .pql-pipeline,
+  .query-editor-panel,
+  .inspector-sheet,
+  .pql-security-note,
+  .local-boundary,
+  .backup-package-map,
+  .paper-panel--dark,
+  .paper-panel[data-tone='dark']
+) {
+  --ink-950: #10191d;
+  --ink-900: #172329;
+  --ink-800: #24343a;
+  --ink-500: #879995;
+  --ink-300: #b8c7c4;
+  --paper-50: #eff7f5;
+  --teal-200: #9edbd2;
+  --ochre-300: #e3ad87;
+  color: #eff7f5;
+  background-color: #10191d;
+  border-color: #26383f;
+}
+
+:root[data-theme='dark'] .mobile-drawer {
+  box-shadow: 20px 0 48px rgba(0, 0, 0, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transitioning::view-transition-old(root),
+  html.theme-transitioning::view-transition-new(root) {
+    animation: none;
+  }
+
+  .theme-transitioning body,
+  .theme-transitioning .app-topbar,
+  .theme-transitioning .mobile-drawer,
+  .theme-transitioning .paper-panel,
+  .theme-transitioning .catalog-record,
+  .theme-transitioning .workflow-board__shortcuts,
+  .theme-transitioning .workflow-board__evidence-stage,
+  .theme-transitioning .evidence-stage-card,
+  .theme-transitioning input,
+  .theme-transitioning select,
+  .theme-transitioning textarea,
+  .theme-transitioning button,
+  .theme-transitioning a,
+  .theme-toggle__orbit,
+  .theme-toggle__icon {
+    transition-duration: 0.01ms;
+  }
+}
+
+@media print {
+  .theme-toggle {
+    display: none !important;
+  }
+}

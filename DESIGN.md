@@ -9,6 +9,7 @@ PACS uses a calm academic desk rather than a generic administration dashboard. I
 - Keep primary controls at least 44 px tall, supporting text at least 12 px, and focus states visible against light cards.
 - Prefer thin borders, 16 px radii, one diffuse shadow, generous whitespace, and restrained mint or warm evidence accents.
 - Do not repeat thick one-sided accent stripes across unrelated cards.
+- Dark mode uses a midnight research-desk canvas, layered charcoal surfaces, mint-teal actions, and warm evidence accents; it is composed independently rather than mechanically inverted.
 
 ## Interaction rules
 
@@ -18,3 +19,4 @@ PACS uses a calm academic desk rather than a generic administration dashboard. I
 - Verification keeps one PDF page next to the selected review record and provides approved extracted text when available.
 - Analytics uses section navigation, bounded initial lists, and progressive disclosure rather than an unbounded evidence wall.
 - Status language must preserve unknown states. Architecture labels such as “offline runtime” never substitute for a completed readiness check.
+- Theme changes persist only in local browser storage, respect reduced-motion preferences, and never require a network request.

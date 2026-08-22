@@ -21,6 +21,10 @@ function renderShell(pathname: string) {
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
+  delete document.documentElement.dataset.theme;
+  document.documentElement.style.colorScheme = '';
+  document.documentElement.classList.remove('theme-transitioning');
   vi.spyOn(api, 'getSystemStatus').mockResolvedValue({
     ...demoSystemStatus,
     corpusKind: 'real',
@@ -31,6 +35,10 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  window.localStorage.clear();
+  delete document.documentElement.dataset.theme;
+  document.documentElement.style.colorScheme = '';
+  document.documentElement.classList.remove('theme-transitioning');
   document.body.style.overflow = '';
 });
 
@@ -63,6 +71,34 @@ describe('application shell navigation', () => {
     expect(repositoryLink).toHaveClass('is-active');
     expect(repositoryLink).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByText('Permitted corpus')).toBeInTheDocument();
+  });
+
+  it('switches color themes and restores the locally saved choice', async () => {
+    const user = userEvent.setup();
+    const firstRender = renderShell('/');
+    const darkModeButton = screen.getByRole('button', { name: 'Switch to dark mode' });
+
+    expect(darkModeButton).toHaveAttribute('aria-pressed', 'false');
+    await user.click(darkModeButton);
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(window.localStorage.getItem('pacs-color-theme')).toBe('dark');
+    expect(screen.getByRole('button', { name: 'Switch to light mode' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    firstRender.unmount();
+    delete document.documentElement.dataset.theme;
+    document.documentElement.style.colorScheme = '';
+    renderShell('/repository');
+
+    expect(screen.getByRole('button', { name: 'Switch to light mode' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
   });
 
   it('traps focus in the mobile drawer, closes with Escape, and returns focus', async () => {

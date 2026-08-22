@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import {
   BarChart3,
   Braces,
@@ -6,15 +8,23 @@ import {
   FileUp,
   Home,
   Menu,
+  Moon,
   Network,
   Search,
   Settings,
+  Sun,
   X,
 } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { demoSystemStatus } from '../lib/demo';
+import {
+  applyColorTheme,
+  currentColorTheme,
+  saveColorTheme,
+  type ColorTheme,
+} from '../lib/theme';
 import { useRemoteData } from '../hooks/useRemoteData';
 import { cx, DataMarker } from './ui';
 import pacsDocumentMark from '../assets/pacs-document-mark.png';
@@ -86,16 +96,23 @@ function NavigationLinks({
 
 export default function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, setTheme] = useState<ColorTheme>(() => currentColorTheme());
+  const [themeChanging, setThemeChanging] = useState(false);
   const location = useLocation();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const themeCleanupTimerRef = useRef<number | undefined>(undefined);
   const status = useRemoteData({
     load: api.getSystemStatus,
     demo: demoSystemStatus,
     isEmpty: () => false,
   });
+
+  useLayoutEffect(() => {
+    applyColorTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     const routeTitle = location.pathname === '/'
@@ -154,6 +171,58 @@ export default function AppShell() {
     };
   }, [menuOpen]);
 
+  useEffect(
+    () => () => {
+      if (themeCleanupTimerRef.current !== undefined) {
+        window.clearTimeout(themeCleanupTimerRef.current);
+      }
+      document.documentElement.classList.remove('theme-transitioning');
+    },
+    [],
+  );
+
+  const handleThemeToggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (themeChanging) return;
+
+    const nextTheme: ColorTheme = theme === 'dark' ? 'light' : 'dark';
+    const root = document.documentElement;
+    const buttonBounds = event.currentTarget.getBoundingClientRect();
+    const originX = event.detail > 0 ? event.clientX : buttonBounds.left + buttonBounds.width / 2;
+    const originY = event.detail > 0 ? event.clientY : buttonBounds.top + buttonBounds.height / 2;
+    root.style.setProperty('--theme-x', `${originX}px`);
+    root.style.setProperty('--theme-y', `${originY}px`);
+    root.classList.add('theme-transitioning');
+    setThemeChanging(true);
+
+    const commitTheme = () => {
+      applyColorTheme(nextTheme);
+      saveColorTheme(nextTheme);
+      flushSync(() => setTheme(nextTheme));
+    };
+    const finishTransition = () => {
+      root.classList.remove('theme-transitioning');
+      setThemeChanging(false);
+    };
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const viewTransitionDocument = document as Document & {
+      startViewTransition?: (update: () => void) => { finished: Promise<void> };
+    };
+
+    if (!reducedMotion && viewTransitionDocument.startViewTransition) {
+      const transition = viewTransitionDocument.startViewTransition(commitTheme);
+      void transition.finished.finally(finishTransition);
+      return;
+    }
+
+    commitTheme();
+    themeCleanupTimerRef.current = window.setTimeout(
+      finishTransition,
+      reducedMotion ? 0 : 240,
+    );
+  };
+
   const corpusKind = status.data?.corpusKind ?? 'unknown';
   const closeMenu = () => setMenuOpen(false);
 
@@ -193,6 +262,20 @@ export default function AppShell() {
             <span className="topbar-corpus-marker">
               <DataMarker kind={corpusKind} compact />
             </span>
+
+            <button
+              className="theme-toggle"
+              type="button"
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              aria-pressed={theme === 'dark'}
+              disabled={themeChanging}
+              onClick={handleThemeToggle}
+            >
+              <span className="theme-toggle__orbit" aria-hidden="true">
+                <Moon className="theme-toggle__icon theme-toggle__moon" />
+                <Sun className="theme-toggle__icon theme-toggle__sun" />
+              </span>
+            </button>
 
             <NavLink
               to="/settings"
